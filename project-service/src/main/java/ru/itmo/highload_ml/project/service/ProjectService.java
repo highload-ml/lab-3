@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +31,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProjectService {
 
+    private final ru.itmo.highload_ml.shared.security.CurrentUser currentUser;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipRepository membershipRepository;
     private final ProjectMapper projectMapper;
@@ -37,9 +39,10 @@ public class ProjectService {
     private final ExperimentRepository experimentRepository;
 
     @Transactional
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ML_ENGINEER')")
     public ProjectResponse create(CreateProjectRequest request) {
-        User owner = userRepository.findById(request.ownerId())
-                .orElseThrow(() -> new UserNotFoundException(request.ownerId()));
+        User owner = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new UserNotFoundException(currentUser.id()));
 
         requireNameFree(request.name());
         Project project;
@@ -52,15 +55,19 @@ public class ProjectService {
         return projectMapper.toResponse(project);
     }
 
+    @PreAuthorize("@projectAccessService.allowed(#id, 'READ')")
     public ProjectResponse getById(UUID id) {
         return projectMapper.toResponse(findProject(id));
     }
 
+    @PreAuthorize("isAuthenticated()")
     public Page<ProjectResponse> findAll(Pageable pageable) {
-        return projectRepository.findAll(pageable).map(projectMapper::toResponse);
+        return (currentUser.supervisor() ? projectRepository.findAll(pageable)
+                : projectRepository.findVisible(currentUser.id(), pageable)).map(projectMapper::toResponse);
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#id, 'MANAGE')")
     public ProjectResponse update(UUID id, UpdateProjectRequest request) {
         Project project = findProject(id);
         if (!project.getName().equals(request.name())) {
@@ -77,6 +84,7 @@ public class ProjectService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#id, 'MANAGE')")
     public void delete(UUID id) {
         findProject(id);
         if (experimentRepository.existsByProject_Id(id)) {
