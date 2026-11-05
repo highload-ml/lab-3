@@ -1,7 +1,7 @@
 package ru.itmo.highload_ml.project.model;
 
 public enum UserRole {
-    ADMIN,
+    SUPERVISOR,
     ML_ENGINEER,
     REVIEWER
 }
