@@ -2,6 +2,7 @@ package ru.itmo.highload_ml.registry;
 
 import java.time.Duration;
 import java.util.UUID;
+import static ru.itmo.highload_ml.registry.TestActor.ACTOR;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
@@ -28,6 +29,8 @@ class RegistryClientIntegrationTest extends BaseIntegrationTest {
     static final UUID PROJECT = UUID.randomUUID(), USER = UUID.randomUUID(), EXPERIMENT = UUID.randomUUID();
     static final AtomicInteger PROJECT_STATUS = new AtomicInteger(200), TRACKING_STATUS = new AtomicInteger(200);
     static final AtomicInteger PROJECT_CALLS = new AtomicInteger(), TRACKING_CALLS = new AtomicInteger();
+    static final java.util.Map<UUID, String> EXPECTED_TOKENS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final AtomicBoolean MIXED = new AtomicBoolean();
     static final AtomicBoolean SLOW_TRACKING = new AtomicBoolean();
     static final DisposableServer SERVER = HttpServer.create().host("127.0.0.1").port(0).handle((request, response) -> {
         boolean artifact = request.uri().startsWith("/internal/artifacts/");
@@ -38,6 +41,8 @@ class RegistryClientIntegrationTest extends BaseIntegrationTest {
         String body;
         if (artifact) {
             String id = request.uri().substring("/internal/artifacts/".length());
+            String expected = EXPECTED_TOKENS.get(UUID.fromString(id));
+            if (expected != null && !expected.equals(request.requestHeaders().get("Authorization"))) MIXED.set(true);
             body = "{\"id\":\"" + id + "\",\"experimentId\":\"" + EXPERIMENT + "\",\"type\":\"MODEL\",\"runStatus\":\"COMPLETED\"}";
         } else if (request.uri().startsWith("/internal/experiments/")) {
             body = "{\"id\":\"" + EXPERIMENT + "\",\"projectId\":\"" + PROJECT + "\",\"active\":false}";
@@ -60,14 +65,15 @@ class RegistryClientIntegrationTest extends BaseIntegrationTest {
     String path = "/api/v1/projects/" + PROJECT + "/model-versions";
 
     @BeforeEach void resetDependency() {
+        EXPECTED_TOKENS.clear(); MIXED.set(false);
         PROJECT_STATUS.set(200); TRACKING_STATUS.set(200); PROJECT_CALLS.set(0); TRACKING_CALLS.set(0); SLOW_TRACKING.set(false);
         breakers.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
-        http = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).responseTimeout(Duration.ofSeconds(5)).build();
+        http = WebTestClient.bindToServer().defaultHeader("Authorization", ACTOR.getAuthorization()).baseUrl("http://localhost:" + port).responseTimeout(Duration.ofSeconds(5)).build();
     }
     @AfterAll static void stop() { SERVER.disposeNow(); }
     @Test void registersHistoricalArtifactThroughActualFeignClients() {
         UUID artifact = UUID.randomUUID();
-        var created = http.post().uri(path).bodyValue(new RegisterModelVersionRequest(USER, artifact)).exchange()
+        var created = http.post().uri(path).bodyValue(new RegisterModelVersionRequest(artifact)).exchange()
                 .expectStatus().isCreated().expectBody(ModelVersionResponse.class).returnResult().getResponseBody();
         assertThat(created.artifactId()).isEqualTo(artifact);
         http.get().uri(path + "/" + created.id()).exchange().expectStatus().isOk();
@@ -101,7 +107,7 @@ class RegistryClientIntegrationTest extends BaseIntegrationTest {
         assertThat(TRACKING_CALLS.get()).isZero();
         assertThat(rows()).isEqualTo(before);
     }
-    @ParameterizedTest @ValueSource(ints = {404, 422})
+    @ParameterizedTest @ValueSource(ints = {401, 403, 404, 422})
     void expectedUpstreamErrorsDoNotOpenCircuit(int status) {
         TRACKING_STATUS.set(status);
         for (int i = 0; i < 8; i++) register(status);
@@ -121,9 +127,24 @@ class RegistryClientIntegrationTest extends BaseIntegrationTest {
     }
     private long rows() { return jdbc.queryForObject("SELECT count(*) FROM model_versions", Long.class); }
     private void register(int status) {
-        var response = http.post().uri(path).bodyValue(new RegisterModelVersionRequest(USER, UUID.randomUUID()))
+        var response = http.post().uri(path).bodyValue(new RegisterModelVersionRequest(UUID.randomUUID()))
                 .exchange().expectStatus().isEqualTo(status);
         if (status != 201) response.expectBody().jsonPath("$.detail").value(value ->
                 assertThat(value.toString()).doesNotContain("SECRET", "NoFallbackAvailable", "CallNotPermitted"));
+    }
+    @Test void concurrentUsersKeepBearerOnBlockingRegistryCalls() {
+        var tokens = java.util.List.of("Bearer " + TestTokens.token(UUID.randomUUID(), "ML_ENGINEER"),
+                "Bearer " + TestTokens.token(UUID.randomUUID(), "ML_ENGINEER"));
+        var client = org.springframework.web.reactive.function.client.WebClient.create("http://localhost:" + port);
+        var results = reactor.core.publisher.Flux.range(0, 20).flatMap(i -> {
+            UUID artifact = UUID.randomUUID();
+            String token = tokens.get(i % 2);
+            EXPECTED_TOKENS.put(artifact, token);
+            return client.post().uri(path).header("Authorization", token)
+                    .bodyValue(new RegisterModelVersionRequest(artifact)).retrieve().bodyToMono(ModelVersionResponse.class);
+        }, 8).collectList().block(Duration.ofSeconds(20));
+        assertThat(results).hasSize(20);
+        assertThat(MIXED.get()).isFalse();
+        assertThat(EXPECTED_TOKENS).hasSize(20);
     }
 }

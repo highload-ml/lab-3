@@ -8,7 +8,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "tracking-service", url = "${app.tracking-service.url:}")
 public interface TrackingClient {
     @GetMapping("/internal/artifacts/{id}")
-    ArtifactDetails artifact(@PathVariable("id") UUID id);
+    ArtifactDetails artifact(@PathVariable("id") UUID id,
+            @org.springframework.web.bind.annotation.RequestHeader("Authorization") String authorization);
 
     record ArtifactDetails(UUID id, UUID experimentId, String type, String runStatus) { }
 }

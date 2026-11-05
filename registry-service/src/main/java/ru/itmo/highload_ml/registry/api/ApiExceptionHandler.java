@@ -26,6 +26,8 @@ public class ApiExceptionHandler {
 
         while (error instanceof NoFallbackAvailableException && error.getCause() instanceof Exception cause) error = cause;
         HttpStatus status = switch (error) {
+            case org.springframework.security.access.AccessDeniedException ignored -> HttpStatus.FORBIDDEN;
+            case org.springframework.security.core.AuthenticationException ignored -> HttpStatus.UNAUTHORIZED;
             case NotFoundException ignored -> HttpStatus.NOT_FOUND;
             case ConflictException ignored -> HttpStatus.CONFLICT;
             case BusinessRuleViolationException ignored -> HttpStatus.UNPROCESSABLE_CONTENT;
@@ -43,11 +45,15 @@ public class ApiExceptionHandler {
         } else if (error instanceof FeignException || error instanceof CallNotPermittedException) {
             int upstreamStatus = error instanceof FeignException remote ? remote.status() : -1;
             status = switch (upstreamStatus) {
+                case 401 -> HttpStatus.UNAUTHORIZED;
+                case 403 -> HttpStatus.FORBIDDEN;
                 case 404 -> HttpStatus.NOT_FOUND;
                 case 422 -> HttpStatus.UNPROCESSABLE_CONTENT;
                 default -> HttpStatus.SERVICE_UNAVAILABLE;
             };
             problem = ProblemDetail.forStatusAndDetail(status, switch (status) {
+                case UNAUTHORIZED -> "Authentication required";
+                case FORBIDDEN -> "Access denied";
                 case NOT_FOUND -> "Project, experiment or artifact not found";
                 case UNPROCESSABLE_CONTENT -> "User is not a project member";
                 default -> "A required service is unavailable";
@@ -64,6 +70,7 @@ public class ApiExceptionHandler {
             problem.setDetail("Request validation failed");
             problem.setProperty("validationErrors", fields);
         }
+        if (problem.getStatus() == 401) exchange.getResponse().getHeaders().set("WWW-Authenticate", "Bearer");
         problem.setInstance(exchange.getRequest().getURI());
         exchange.getResponse().setStatusCode(org.springframework.http.HttpStatusCode.valueOf(problem.getStatus()));
         return problem;
