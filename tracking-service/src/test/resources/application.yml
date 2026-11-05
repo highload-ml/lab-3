@@ -23,3 +23,8 @@ app:
     url: http://localhost:1
   pagination:
     max-page-size: 50
+
+security:
+  jwt:
+    issuer: highload-ml
+    public-key: classpath:keys/test-public.pem

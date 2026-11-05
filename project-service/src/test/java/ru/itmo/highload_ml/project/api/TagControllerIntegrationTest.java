@@ -25,7 +25,7 @@ class TagControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void createsAndListsGlobalTags() throws Exception {
-        String location = mockMvc.perform(post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"important\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", matchesPattern(".*/api/v1/tags/[0-9a-f-]{36}$")))
@@ -33,25 +33,25 @@ class TagControllerIntegrationTest extends ProjectModuleIntegrationTest {
                 .andReturn().getResponse().getHeader("Location");
         assertThat(location).isNotNull();
 
-        mockMvc.perform(get(location)).andExpect(status().isOk())
+        perform(mockMvc, get(location)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("important"));
-        mockMvc.perform(get("/api/v1/tags"))
+        perform(mockMvc, get("/api/v1/tags"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
                 .andExpect(jsonPath("$", hasSize(1)));
-        mockMvc.perform(get("/api/v1/tags/" + UUID.randomUUID())).andExpect(status().isNotFound());
+        perform(mockMvc, get("/api/v1/tags/" + UUID.randomUUID())).andExpect(status().isNotFound());
     }
 
     @Test
     void rejectsBlankAndDuplicateTagNames() throws Exception {
-        mockMvc.perform(post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\" \"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.validationErrors.name").exists());
-        mockMvc.perform(post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"important\"}"))
                 .andExpect(status().isCreated());
-        mockMvc.perform(post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"important\"}"))
                 .andExpect(status().isConflict());
-        mockMvc.perform(get("/api/v1/tags").param("size", "0")).andExpect(status().isBadRequest());
+        perform(mockMvc, get("/api/v1/tags").param("size", "0")).andExpect(status().isBadRequest());
     }
 }

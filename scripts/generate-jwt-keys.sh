@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 # Never overwrite an existing key pair: rotating a key invalidates all tokens.
 mkdir -p secrets
 if [[ -e secrets/jwt-private.pem || -e secrets/jwt-public.pem ]]; then

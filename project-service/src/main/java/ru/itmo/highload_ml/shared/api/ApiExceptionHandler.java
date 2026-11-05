@@ -1,41 +1,43 @@
 package ru.itmo.highload_ml.shared.api;
 
-import java.sql.SQLException;
-import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.net.URI;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
 import ru.itmo.highload_ml.shared.exception.BusinessRuleViolationException;
 import ru.itmo.highload_ml.shared.exception.ConflictException;
 import ru.itmo.highload_ml.shared.exception.DomainException;
 import ru.itmo.highload_ml.shared.exception.NotFoundException;
 
-import java.net.URI;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-
 @Order(Ordered.HIGHEST_PRECEDENCE)
+@Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleMethodArgumentNotValid(
@@ -121,13 +123,13 @@ public class ApiExceptionHandler {
         return handleUnexpectedException(exception, request);
     }
 
-    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> authentication(Exception exception, HttpServletRequest request) {
         return ResponseEntity.status(401).header("WWW-Authenticate", "Bearer")
                 .body(createProblem(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid credentials", request));
     }
 
-    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ProblemDetail> forbidden(Exception exception, HttpServletRequest request) {
         return ResponseEntity.status(403).body(createProblem(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", request));
     }

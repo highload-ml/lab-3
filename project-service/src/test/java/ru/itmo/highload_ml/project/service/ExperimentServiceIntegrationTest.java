@@ -22,6 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@org.springframework.security.test.context.support.WithMockUser(roles = "SUPERVISOR")
 class ExperimentServiceIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Autowired

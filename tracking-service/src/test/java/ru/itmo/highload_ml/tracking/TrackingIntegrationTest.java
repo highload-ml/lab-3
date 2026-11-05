@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import static ru.itmo.highload_ml.tracking.TestActor.ACTOR;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,17 +39,16 @@ class TrackingIntegrationTest extends BaseIntegrationTest {
     UUID author = UUID.randomUUID();
     @BeforeEach void prepare() {
         db.sql("TRUNCATE metrics, artifacts, runs").then().block(Duration.ofSeconds(10));
-        when(projects.requireAuthor(any(), any())).thenReturn(Mono.empty());
-        when(projects.requireActiveExperiment(any())).thenReturn(Mono.empty());
-        http = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).responseTimeout(Duration.ofSeconds(10)).build();
+        when(projects.requireExperiment(any(), any(), anyBoolean(), any())).thenReturn(Mono.empty());
+        http = WebTestClient.bindToServer().defaultHeader("Authorization", ACTOR.getAuthorization()).baseUrl("http://localhost:" + port).responseTimeout(Duration.ofSeconds(10)).build();
     }
-    RunResponse create() { return runService.create(experiment, new CreateRunRequest(author, "run")).block(Duration.ofSeconds(10)); }
-    RunResponse running() { RunResponse run = create(); return runService.start(run.id()).block(Duration.ofSeconds(10)); }
+    RunResponse create() { return runService.create(experiment, new CreateRunRequest("run"), ACTOR).block(Duration.ofSeconds(10)); }
+    RunResponse running() { RunResponse run = create(); return runService.start(run.id(), ACTOR).block(Duration.ofSeconds(10)); }
     CreateMetricRequest metric(String name, long step) { return new CreateMetricRequest(name, new BigDecimal("0.12345678"), step); }
 
     @Test void completeHttpLifecycleAndInternalLookup() {
         var created = http.post().uri("/api/v1/experiments/{id}/runs", experiment)
-                .bodyValue(new CreateRunRequest(author, "baseline")).exchange().expectStatus().isCreated()
+                .bodyValue(new CreateRunRequest("baseline")).exchange().expectStatus().isCreated()
                 .expectHeader().exists("Location").expectBody(RunResponse.class).returnResult().getResponseBody();
         assertThat(created).isNotNull();
         String runPath = "/api/v1/runs/" + created.id();
@@ -120,24 +120,24 @@ class TrackingIntegrationTest extends BaseIntegrationTest {
     }
     @Test void repeatedStartIsRejected() {
         var run = create();
-        runService.start(run.id()).block(Duration.ofSeconds(10));
-        reactor.test.StepVerifier.create(runService.start(run.id()))
+        runService.start(run.id(), ACTOR).block(Duration.ofSeconds(10));
+        reactor.test.StepVerifier.create(runService.start(run.id(), ACTOR))
                 .expectError(ru.itmo.highload_ml.tracking.exception.InvalidRunStateTransitionException.class).verify();
     }
     @Test void completedRunRejectsMetricBatch() {
         var run = running();
-        runService.complete(run.id()).block(Duration.ofSeconds(10));
+        runService.complete(run.id(), ACTOR).block(Duration.ofSeconds(10));
         var request = new CreateMetricsRequest(List.of(metric("loss", 0)));
-        reactor.test.StepVerifier.create(metricService.logBatch(run.id(), request))
+        reactor.test.StepVerifier.create(metricService.logBatch(run.id(), request, ACTOR))
                 .expectError(ru.itmo.highload_ml.tracking.exception.RunNotRunningException.class).verify();
         assertThat(metrics.countByRunId(run.id()).block()).isZero();
     }
     @Test void uniqueArtifactAndScopedReads() {
         var run = running();
         var request = new CreateArtifactRequest("model", ArtifactType.MODEL, "a", 1L);
-        var saved = artifactService.register(run.id(), request).block();
+        var saved = artifactService.register(run.id(), request, ACTOR).block();
         http.post().uri("/api/v1/runs/{id}/artifacts", run.id()).bodyValue(request).exchange().expectStatus().isEqualTo(409);
-        artifactService.register(run.id(), new CreateArtifactRequest("second-model", ArtifactType.MODEL, "b", 2L)).block();
+        artifactService.register(run.id(), new CreateArtifactRequest("second-model", ArtifactType.MODEL, "b", 2L), ACTOR).block();
         http.get().uri("/api/v1/runs/{id}/artifacts?size=1&page=0", run.id()).exchange().expectStatus().isOk()
                 .expectHeader().valueEquals("X-Total-Count", "2").expectBody().jsonPath("$.length()").isEqualTo(1)
                 .jsonPath("$[0].name").isEqualTo("model");
@@ -151,7 +151,7 @@ class TrackingIntegrationTest extends BaseIntegrationTest {
         var run = create();
         String path = "/api/v1/runs/" + run.id();
         http.post().uri("/api/v1/experiments/{id}/runs", experiment).bodyValue(Map.of("name", " ")).exchange()
-                .expectStatus().isBadRequest().expectBody().jsonPath("$.validationErrors.authorId").exists();
+                .expectStatus().isBadRequest().expectBody().jsonPath("$.validationErrors.name").exists();
         http.post().uri(path + "/metrics").bodyValue(Map.of("name", "loss", "value", "999999999999", "step", -1))
                 .exchange().expectStatus().isBadRequest();
         http.post().uri(path + "/metrics/batch").bodyValue(Map.of("metrics", List.of())).exchange().expectStatus().isBadRequest();
@@ -177,10 +177,45 @@ class TrackingIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.paths['/internal/artifacts/{id}']").doesNotExist();
     }
     @Test void failedProjectCheckCreatesNothing() {
-        when(projects.requireAuthor(any(), any())).thenReturn(Mono.error(new org.springframework.web.server.ResponseStatusException(
+        when(projects.requireExperiment(any(), any(), anyBoolean(), any())).thenReturn(Mono.error(new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Project service unavailable")));
-        http.post().uri("/api/v1/experiments/{id}/runs", experiment).bodyValue(new CreateRunRequest(author, "run"))
+        http.post().uri("/api/v1/experiments/{id}/runs", experiment).bodyValue(new CreateRunRequest("run"))
                 .exchange().expectStatus().isEqualTo(503);
         assertThat(runs.count().block()).isZero();
+    }
+    @Test void rolesOwnershipAndMembershipDenialsNeverWrite() {
+        UUID engineer = UUID.randomUUID();
+        var ownerHttp = http.mutate().defaultHeader("Authorization", "Bearer " + TestTokens.token(engineer, "ML_ENGINEER")).build();
+        var reviewerHttp = http.mutate().defaultHeader("Authorization", "Bearer " + TestTokens.token(UUID.randomUUID(), "REVIEWER")).build();
+        var otherHttp = http.mutate().defaultHeader("Authorization", "Bearer " + TestTokens.token(UUID.randomUUID(), "ML_ENGINEER")).build();
+        var created = ownerHttp.post().uri("/api/v1/experiments/{id}/runs", experiment)
+                .bodyValue(Map.of("name", "owned", "authorId", UUID.randomUUID()))
+                .exchange().expectStatus().isCreated().expectBody(RunResponse.class).returnResult().getResponseBody();
+        assertThat(created.authorId()).isEqualTo(engineer);
+        String path = "/api/v1/runs/" + created.id();
+        for (WebTestClient denied : List.of(reviewerHttp, otherHttp)) {
+            for (String action : List.of("start", "complete", "fail"))
+                denied.post().uri(path + "/" + action).exchange().expectStatus().isForbidden();
+            denied.post().uri(path + "/metrics").bodyValue(metric("loss", 0)).exchange().expectStatus().isForbidden();
+            denied.post().uri(path + "/metrics/batch").bodyValue(new CreateMetricsRequest(List.of(metric("loss", 0))))
+                    .exchange().expectStatus().isForbidden();
+            denied.post().uri(path + "/artifacts").bodyValue(new CreateArtifactRequest("model", ArtifactType.MODEL, "a", 1L))
+                    .exchange().expectStatus().isForbidden();
+        }
+        reviewerHttp.post().uri("/api/v1/experiments/{id}/runs", experiment)
+                .bodyValue(new CreateRunRequest("forbidden")).exchange().expectStatus().isForbidden();
+        assertThat(runs.findById(created.id()).block().getStatus()).isEqualTo(RunStatus.CREATED);
+        assertThat(metrics.count().block()).isZero();
+        assertThat(artifacts.count().block()).isZero();
+        ownerHttp.post().uri(path + "/start").exchange().expectStatus().isOk();
+        when(projects.requireExperiment(any(), eq("WRITE"), anyBoolean(), any())).thenReturn(Mono.error(
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)));
+        ownerHttp.post().uri(path + "/metrics").bodyValue(metric("loss", 0)).exchange().expectStatus().isForbidden();
+        when(projects.requireExperiment(any(), eq("READ"), anyBoolean(), any())).thenReturn(Mono.error(
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN)));
+        for (String resource : List.of("", "/metrics", "/artifacts"))
+            ownerHttp.get().uri(path + resource).exchange().expectStatus().isForbidden();
+        ownerHttp.get().uri("/api/v1/experiments/{id}/runs", experiment).exchange().expectStatus().isForbidden();
+        assertThat(metrics.count().block()).isZero();
     }
 }

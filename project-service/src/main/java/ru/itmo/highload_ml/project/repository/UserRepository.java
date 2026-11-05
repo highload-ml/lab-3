@@ -1,13 +1,15 @@
 package ru.itmo.highload_ml.project.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import ru.itmo.highload_ml.project.model.User;
-
+import java.util.Optional;
 import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import ru.itmo.highload_ml.project.model.User;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-    java.util.Optional<User> findByNickname(String nickname);
+    Optional<User> findByNickname(String nickname);
 
     boolean existsByNickname(String nickname);
 }

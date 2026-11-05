@@ -1,12 +1,15 @@
 package ru.itmo.highload_ml.project.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import ru.itmo.highload_ml.project.api.dto.CreateProjectRequest;
 import ru.itmo.highload_ml.project.api.dto.ProjectResponse;
 import ru.itmo.highload_ml.project.api.dto.UpdateProjectRequest;
@@ -23,15 +26,14 @@ import ru.itmo.highload_ml.project.repository.ExperimentRepository;
 import ru.itmo.highload_ml.project.repository.ProjectMembershipRepository;
 import ru.itmo.highload_ml.project.repository.ProjectRepository;
 import ru.itmo.highload_ml.project.repository.UserRepository;
-
-import java.util.UUID;
+import ru.itmo.highload_ml.shared.security.CurrentUser;
 
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class ProjectService {
 
-    private final ru.itmo.highload_ml.shared.security.CurrentUser currentUser;
+    private final CurrentUser currentUser;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipRepository membershipRepository;
     private final ProjectMapper projectMapper;

@@ -1,30 +1,37 @@
 # Highload ML — ЛР3
 
-Реализована область разработчика 1 из командного плана: bootstrap, project-service,
-внутренний API, Eureka, Config Server, Gateway и окружение. Tracking реализован на WebFlux + R2DBC (B1–B2), см. [tracking-service/README.md](tracking-service/README.md).
-Registry реализован на WebFlux + JPA (B3), см. [registry-service/README.md](registry-service/README.md).
-Feign-клиенты, таймауты и Circuit Breaker реализованы (B4). Демонстрация выполняется через
-общий Swagger; Python-библиотека в текущий объём работы не входит.
+Реализованы части разработчиков 1 и 2: аутентификация, права проектов, tracking и registry.
+Все три бизнес-сервиса самостоятельно проверяют JWT RS256; Gateway сохраняет исходный Bearer.
+Полный контракт: [docs/security.md](docs/security.md).
+Техническая проверка JWT, Actor и общая WebFlux-защита находятся в модуле `security-common`.
+Это библиотека, включаемая в JAR приложений; отдельный контейнер или сетевой вызов ей не нужен.
+Правила маршрутов MVC и Gateway остаются в самих приложениях.
 
-## ЛР3: авторизация — область разработчика 1
+Конфигурация организована по образцу [configs-repo](https://github.com/leomag/configs-repo):
+общие настройки в `config-repo/application-dev.yml`, сервисные —
+`config-repo/<service>/application-dev.yml`. Config Server использует native backend,
+читает корень и каталог запрошенного приложения. Профиль клиентов по умолчанию — `dev`;
+он переопределяется `SPRING_PROFILES_ACTIVE`. Секреты и RSA-ключи в config-repo не хранятся.
 
-Реализованы Spring Security/JWT в project-service и gateway, роли SUPERVISOR/ML_ENGINEER/REVIEWER,
-права проектов, bcrypt, административный сброс и offline bootstrap. Полный контракт и перечень
-endpoint: [docs/security.md](docs/security.md). Tracking/registry ещё требуют B1–B4 из
-[plan_lab3.md](plan_lab3.md): их старые Feign-вызовы не передают JWT и теперь получают 401.
+Инженер создаёт runs и регистрирует модели; изменяет run только его автор с OWNER/EDITOR.
+Ревьюер с OWNER/EDITOR выполняет stage/promote. VIEWER читает; супервайзер имеет доступ
+ко всем проектам. Проверка членства выполняется project-service перед локальной транзакцией записи.
+Feign передаёт исходный JWT явным параметром, включая вызовы из boundedElastic.
 
 ## Запуск
 
 Нужны Docker Compose v2, OpenSSL; для локальной сборки — JDK 21.
-Скопируйте `.env.example` в `.env`, задайте четыре пароля БД и `BOOTSTRAP_PASSWORD` (8–72 UTF-8 байта).
+Скопируйте `.env.example` в `.env`, задайте четыре пароля БД и `BOOTSTRAP_PASSWORD` (минимум 8 символов, максимум 72 UTF-8 байта).
 
 ```sh
+export APP_UID=$(id -u) APP_GID=$(id -g)
 bash scripts/generate-jwt-keys.sh
 docker compose --profile tools run --build --rm account-init
 docker compose up --build --wait
 ```
 
-Первая команда отказывается перезаписывать ключи. Вторая создаёт первого супервайзера в пустой
+UID/GID позволяют project-service читать смонтированный private key с правами 0600.
+Генератор отказывается перезаписывать ключи. Команда account-init создаёт первого супервайзера в пустой
 БД и завершается; при повторном запуске данные не меняются. Bootstrap-профиль не включён в
 обычные сервисы. Сохраните пароль в менеджере секретов и удалите его из `.env` после инициализации;
 для smoke передавайте тестовые credentials через окружение.
@@ -55,8 +62,9 @@ ACCOUNT_INIT_PROFILE=recover-supervisor docker compose --profile tools run --bui
    Инженер может создавать эксперименты; ревьюер читает их, но получает 403 при создании.
 5. Инженер получает 403 при создании пользователей или изменении собственной глобальной роли.
    Участник другого проекта получает 403 при чтении этого проекта. Без JWT защищённые URL дают 401.
-6. После B1–B4 разработчика 2 продолжите сценарий: инженер создаёт run и регистрирует модель,
-   ревьюер выполняет stage/promote. До этого соответствующие цепочки не считаются готовыми.
+6. Продолжите сценарий: инженер создаёт run и регистрирует модель,
+   ревьюер выполняет stage/promote. Создание run принимает только name, регистрация — artifactId;
+   stage/promote не требуют тела запроса.
 
 Смена глобальной роли/пароля не отзывает старый JWT до его истечения; изменение членства проекта
 учитывается сразу. Публичной регистрации, refresh token и logout с отзывом токена нет.
@@ -69,12 +77,13 @@ ACCOUNT_INIT_PROFILE=recover-supervisor docker compose --profile tools run --bui
 ./gradlew check jacocoTestReport
 # Перед smoke экспортировать BOOTSTRAP_NICKNAME и BOOTSTRAP_PASSWORD тестового супервайзера:
 python3 scripts/smoke.py
+python3 scripts/tracking-smoke.py
+python3 scripts/registry-smoke.py
 ```
 
 `test` не требует Docker; `check` включает PostgreSQL/Testcontainers и минимум 70% покрытия
 бизнес-сервисов. Отчёты: `<module>/build/reports/tests/` и `build/reports/jacoco/test/html/`.
-Smoke оставляет тестовые данные с уникальными именами. Старые tracking/registry smoke-скрипты
-должен обновить разработчик 2; CI временно запускает только новый общий smoke, сохраняя все Gradle-тесты.
+Smoke оставляет тестовые данные с уникальными именами. CI запускает все три JWT-aware smoke-сценария и полный Gradle check.
 
 ## Запуск JVM отдельно
 
@@ -92,7 +101,7 @@ DB_PASSWORD=... ./gradlew :project-service:bootRun
 
 Команды выполняются в отдельных терминалах. Адреса задаются через `CONFIG_SERVER_URL`,
 `EUREKA_URL`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`.
-Config Server при bootRun ищет `../config/`; для JAR из корня задайте `CONFIG_REPO=file:./config/`.
+Config Server при bootRun ищет `../config-repo/`; для JAR из корня задайте `CONFIG_REPO=file:./config-repo/`.
 
 ## Разбор бизнес-сервисов
 
@@ -111,7 +120,7 @@ Config Server при bootRun ищет `../config/`; для JAR из корня �
 
 В каждом приложении свой circuit `project-service`; в registry также есть независимый
 `tracking-service`. Все методы одного клиента используют общий circuit своей зависимости.
-Настройки находятся в одном месте — `config/application.yml`, выдаваемом Config Server.
+Настройки находятся в одном месте — `config-repo/application-dev.yml`, выдаваемом Config Server.
 
 | Настройка | Значение | Смысл |
 |---|---|---|
@@ -122,7 +131,7 @@ Config Server при bootRun ищет `../config/`; для JAR из корня �
 | failureRateThreshold | 50% | Circuit открывается, если доля ошибок достигла 50% |
 | waitDurationInOpenState | 10 секунд | После ожидания новый вызов может стать пробным |
 | permittedNumberOfCallsInHalfOpenState | 2 | Два пробных вызова для проверки восстановления |
-| ignoreExceptions | Feign NotFound, UnprocessableEntity | 404/422 исключены из статистики: это ожидаемые ответы API |
+| ignoreExceptions | Feign Unauthorized, Forbidden, NotFound, UnprocessableEntity | 401/403/404/422 исключены из статистики: это ожидаемые ответы API |
 
 Например, первые 5 неудачных вызовов откроют circuit. В OPEN запросы к зависимости
 не отправляются. Через 10 секунд следующий вызов переводит circuit в HALF_OPEN;
@@ -143,7 +152,7 @@ TimeLimiter и дополнительный executor Spring Cloud отключе
 со статусом 503. Ответы 404/422 сохраняют статус. Положительных fallback-ответов нет:
 ошибка проверки пользователя или источника прерывает операцию до транзакции БД.
 Circuit защищает только удалённый Feign-вызов, поэтому ошибки собственной БД не входят
-в статистику зависимости. Роли и JWT project-service/gateway описаны выше; подключение tracking/registry — задачи B1–B4 ЛР3.
+в статистику зависимости. Роли и JWT project-service/gateway описаны выше; tracking/registry также проверяют JWT и передают его через Feign.
 
 Таймауты можно переопределить переменными окружения сервиса `FEIGN_CONNECT_TIMEOUT_MS`,
 `FEIGN_READ_TIMEOUT_MS`; circuit — `CB_WINDOW_SIZE`, `CB_MIN_CALLS`, `CB_FAILURE_RATE`,
