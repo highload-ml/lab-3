@@ -28,7 +28,7 @@ class UserRepositoryIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void existsByNicknameFindsOnlyExactNickname() {
-        userRepository.saveAndFlush(new User("alice", "hash", UserRole.ADMIN));
+        userRepository.saveAndFlush(new User("alice", "hash", UserRole.SUPERVISOR));
 
         assertThat(userRepository.existsByNickname("alice")).isTrue();
         assertThat(userRepository.existsByNickname("bob")).isFalse();
@@ -36,7 +36,7 @@ class UserRepositoryIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void databaseEnforcesUniqueNickname() {
-        userRepository.saveAndFlush(new User("alice", "hash", UserRole.ADMIN));
+        userRepository.saveAndFlush(new User("alice", "hash", UserRole.SUPERVISOR));
 
         assertThatThrownBy(() -> userRepository.saveAndFlush(new User("alice", "other", UserRole.REVIEWER)))
                 .isInstanceOf(DataIntegrityViolationException.class);
