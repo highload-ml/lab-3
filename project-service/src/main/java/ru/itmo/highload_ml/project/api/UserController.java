@@ -112,4 +112,13 @@ public class UserController {
         userService.delete(id);
         return ResponseEntity.noContent().build();
     }
+    @org.springframework.web.bind.annotation.PostMapping("/{id}/reset-password")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void resetPassword(@org.springframework.web.bind.annotation.PathVariable UUID id,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody ResetPasswordRequest request) {
+        userService.resetPassword(id, request.password());
+    }
+    public record ResetPasswordRequest(@ru.itmo.highload_ml.shared.security.ValidPassword String password) {
+        @Override public String toString() { return "ResetPasswordRequest[redacted]"; }
+    }
 }

@@ -1,4 +1,4 @@
-# Highload ML — ЛР2
+# Highload ML — ЛР3
 
 Реализована область разработчика 1 из командного плана: bootstrap, project-service,
 внутренний API, Eureka, Config Server, Gateway и окружение. Tracking реализован на WebFlux + R2DBC (B1–B2), см. [tracking-service/README.md](tracking-service/README.md).
@@ -6,122 +6,93 @@ Registry реализован на WebFlux + JPA (B3), см. [registry-service/R
 Feign-клиенты, таймауты и Circuit Breaker реализованы (B4). Демонстрация выполняется через
 общий Swagger; Python-библиотека в текущий объём работы не входит.
 
+## ЛР3: авторизация — область разработчика 1
+
+Реализованы Spring Security/JWT в project-service и gateway, роли SUPERVISOR/ML_ENGINEER/REVIEWER,
+права проектов, bcrypt, административный сброс и offline bootstrap. Полный контракт и перечень
+endpoint: [docs/security.md](docs/security.md). Tracking/registry ещё требуют B1–B4 из
+[plan_lab3.md](plan_lab3.md): их старые Feign-вызовы не передают JWT и теперь получают 401.
+
 ## Запуск
 
-Нужны Docker с Compose v2. Для локальной сборки без контейнеров — JDK 21.
-Скопируйте `.env.example` в `.env` и задайте четыре пароля. Затем одна команда:
+Нужны Docker Compose v2, OpenSSL; для локальной сборки — JDK 21.
+Скопируйте `.env.example` в `.env`, задайте четыре пароля БД и `BOOTSTRAP_PASSWORD` (8–72 UTF-8 байта).
 
 ```sh
+bash scripts/generate-jwt-keys.sh
+docker compose --profile tools run --build --rm account-init
 docker compose up --build --wait
 ```
 
-Создаются независимые базы project, tracking, registry. Init-скрипт работает только на пустом
-томе; изменение паролей в `.env` не меняет существующие роли PostgreSQL автоматически.
+Первая команда отказывается перезаписывать ключи. Вторая создаёт первого супервайзера в пустой
+БД и завершается; при повторном запуске данные не меняются. Bootstrap-профиль не включён в
+обычные сервисы. Сохраните пароль в менеджере секретов и удалите его из `.env` после инициализации;
+для smoke передавайте тестовые credentials через окружение.
 
-- Gateway: http://localhost:8080
-- Общий Swagger UI: http://localhost:8080/swagger-ui.html
-- Eureka: http://localhost:8761
-- Config: http://localhost:8888/project-service/default
+Внешний вход — `http://localhost:8080`, Swagger — `/swagger-ui.html`. Порт меняется через
+`GATEWAY_PORT`. Config Server, Eureka и базы доступны только внутри Compose. Пароли PostgreSQL
+применяются init-скриптом только на пустом томе; изменение `.env` не меняет существующие роли БД.
 
-Если порты заняты, измените `GATEWAY_PORT`, `EUREKA_PORT`, `CONFIG_PORT` в `.env`.
-Например, `GATEWAY_PORT=18080` и `CONFIG_PORT=18888`; тогда Swagger будет доступен
-на http://localhost:18080/swagger-ui.html. Адреса между контейнерами менять не нужно.
+Для старой базы с паролями-заглушками миграция блокирует вход до сброса. Восстановите выбранный
+существующий аккаунт явной одноразовой командой (секреты задаются в `.env`/окружении):
 
-Регистрация/обновление кеша Eureka может занять несколько секунд после успешных healthcheck.
-`python3 scripts/smoke.py` ждёт discovery, проверяет конфигурацию, Swagger, создаёт пользователя,
-проект и эксперимент через Gateway, проверяет soft delete и закрытые внутренние URL.
-Скрипт оставляет созданные тестовые данные с уникальными именами.
+```sh
+ACCOUNT_INIT_PROFILE=recover-supervisor docker compose --profile tools run --build --rm account-init
+```
 
-## Демонстрация через Swagger
+`BOOTSTRAP_NICKNAME` здесь — nickname восстанавливаемого аккаунта, `BOOTSTRAP_PASSWORD` — новый
+пароль. Команда назначает ему SUPERVISOR; её нельзя запускать как обычный web-сервис.
 
-Откройте `/swagger-ui.html` на порту Gateway. В списке спецификаций выбирайте
-**Projects**, **Tracking**, **Registry**; запросы выполняются кнопкой **Try it out → Execute**.
-UUID из ответов подставляйте вместо обозначений ниже. При повторном показе меняйте
-nickname и имя проекта, чтобы не получить конфликт уникальности.
+## Демонстрация в Swagger
 
-1. **Projects:** `POST /api/v1/users`:
-   ```json
-   {"nickname":"demo_engineer","password":"demo-password-123","role":"ML_ENGINEER"}
-   ```
-   Сохраните `id` как `USER_ID`. Создайте проект через `POST /api/v1/projects`:
-   ```json
-   {"name":"demo-lab2","ownerId":"USER_ID"}
-   ```
-   Сохраните `PROJECT_ID`. Через `POST /api/v1/projects/{projectId}/experiments`
-   создайте эксперимент с телом `{"name":"baseline"}` и сохраните `EXPERIMENT_ID`.
-2. **Tracking:** `POST /api/v1/experiments/{experimentId}/runs`:
-   ```json
-   {"authorId":"USER_ID","name":"demo-training"}
-   ```
-   Сохраните `RUN_ID`. Вызовите `POST /api/v1/runs/{runId}/start` без тела.
-   Добавьте метрики через `POST /api/v1/runs/{runId}/metrics/batch`:
-   ```json
-   {"metrics":[{"name":"loss","value":0.2,"step":0},{"name":"loss","value":0.1,"step":1}]}
-   ```
-   Через `POST /api/v1/runs/{runId}/artifacts` зарегистрируйте модель:
-   ```json
-   {"name":"model","type":"MODEL","path":"local/model.bin","sizeBytes":42}
-   ```
-   Сохраните `ARTIFACT_ID`. Здесь сохраняются метаданные; загрузка файла не требуется.
-   Завершите запуск: `POST /api/v1/runs/{runId}/complete` без тела.
-3. **Registry:** `POST /api/v1/projects/{projectId}/model-versions`:
-   ```json
-   {"userId":"USER_ID","artifactId":"ARTIFACT_ID"}
-   ```
-   Сохраните `VERSION_ID`. Последовательно вызовите `/{versionId}/stage` и
-   `/{versionId}/promote` относительно этого же префикса, оба с телом
-   `{"userId":"USER_ID"}`. `GET /production` вернёт опубликованную версию.
-   Повторите шаги 2–3 с новым запуском: номер версии увеличится,
-   а предыдущая версия перейдёт в `ARCHIVED`.
+1. `POST /api/v1/auth/login`: nickname и password супервайзера. Скопируйте `accessToken` в
+   **Authorize → bearerAuth** (без префикса Bearer). Токен действует 15 минут.
+2. `POST /api/v1/users`: создайте инженера и ревьюера с полями nickname, password, role.
+   Ответы, включая `/api/v1/auth/me`, не содержат пароль или хэш.
+3. Выполните login инженера и замените токен в Authorize. Создайте проект через
+   `POST /api/v1/projects` с `{"name":"lab3-demo"}`: ownerId определяется токеном.
+4. Добавьте ревьюера через `/projects/{projectId}/members` с его userId и ролью EDITOR.
+   Инженер может создавать эксперименты; ревьюер читает их, но получает 403 при создании.
+5. Инженер получает 403 при создании пользователей или изменении собственной глобальной роли.
+   Участник другого проекта получает 403 при чтении этого проекта. Без JWT защищённые URL дают 401.
+6. После B1–B4 разработчика 2 продолжите сценарий: инженер создаёт run и регистрирует модель,
+   ревьюер выполняет stage/promote. До этого соответствующие цепочки не считаются готовыми.
 
-Дополнительные проверки в Swagger:
-
-- `GET /api/v1/runs/{runId}/metrics?page=0&size=1` возвращает одну запись
-  и заголовок `X-Total-Count: 2`.
-- Создайте второй запуск эксперимента. `GET /api/v1/experiments/{experimentId}/runs?size=1`
-  вернёт `X-Has-Next: true`; запросите `page=1&size=1` для следующей страницы.
-  Общее количество записей не вычисляется.
-- Повторная регистрация того же артефакта в Registry даёт 409;
-  добавление метрики в завершённый запуск — 422; некорректное тело — 400.
-- Для отказа зависимости выполните `docker compose stop project-service` и несколько раз
-  создайте запуск в Tracking: ответ 503. После открытия circuit запросы быстро отклоняются.
-  Выполните `docker compose start project-service`, дождитесь healthcheck и обновления Eureka;
-  после паузы circuit в 10 секунд успешные пробные вызовы восстановят работу.
-
-Eureka показывает зарегистрированные сервисы, а `/project-service/default` на порту Config
-Server — централизованную конфигурацию. Детали транзакций и карта файлов приведены
-в README каждого бизнес-сервиса ниже. Скрипты `scripts/*smoke.py` оставлены для автоматических
-проверок и CI; для демонстрации они не нужны.
+Смена глобальной роли/пароля не отзывает старый JWT до его истечения; изменение членства проекта
+учитывается сразу. Публичной регистрации, refresh token и logout с отзывом токена нет.
 
 ## Сборка и тесты
 
 ```sh
-./gradlew assemble                     # шесть исполняемых jar
-./gradlew test                         # unit, HTTP и инфраструктурные тесты без Docker
-./gradlew check jacocoTestReport       # также PostgreSQL/Testcontainers и >=70% покрытия бизнес-сервисов
+./gradlew assemble
+./gradlew test
+./gradlew check jacocoTestReport
+# Перед smoke экспортировать BOOTSTRAP_NICKNAME и BOOTSTRAP_PASSWORD тестового супервайзера:
+python3 scripts/smoke.py
 ```
 
-Отчёты: `<module>/build/reports/tests/{test,integrationTest}/`,
-`<module>/build/reports/jacoco/test/html/index.html`.
-PostgreSQL-тесты помечены `integration`, запускаются отдельной задачей integrationTest.
-CI выполняет check, строит Compose и запускает smoke-сценарии project, tracking и registry.
+`test` не требует Docker; `check` включает PostgreSQL/Testcontainers и минимум 70% покрытия
+бизнес-сервисов. Отчёты: `<module>/build/reports/tests/` и `build/reports/jacoco/test/html/`.
+Smoke оставляет тестовые данные с уникальными именами. Старые tracking/registry smoke-скрипты
+должен обновить разработчик 2; CI временно запускает только новый общий smoke, сохраняя все Gradle-тесты.
 
 ## Запуск JVM отдельно
+
+Запустите PostgreSQL, Config Server и Eureka в доступном локальном окружении. Для project-service
+и gateway задайте `JWT_PUBLIC_KEY=file:/absolute/path/jwt-public.pem`, для project-service дополнительно
+`JWT_PRIVATE_KEY=file:/absolute/path/jwt-private.pem`. Ключи обязательны; тестового fallback нет.
+`JWT_ISSUER` по умолчанию равен highload-ml и должен совпадать у всех сервисов.
 
 ```sh
 ./gradlew :discovery-server:bootRun
 ./gradlew :config-server:bootRun
 DB_PASSWORD=... ./gradlew :project-service:bootRun
-DB_PASSWORD=... ./gradlew :tracking-service:bootRun
-DB_PASSWORD=... ./gradlew :registry-service:bootRun
 ./gradlew :api-gateway:bootRun
 ```
 
-Команды выполняются в отдельных терминалах. Project-service ожидает подготовленную БД project
-на localhost:5432 с пользователем project. `CONFIG_SERVER_URL`, `EUREKA_URL`, `DB_HOST`, `DB_PORT`,
-`DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT` переопределяют окружение.
-Config Server при bootRun ищет `../config/` относительно своего модуля;
-при запуске jar из корня задайте `CONFIG_REPO=file:./config/`.
+Команды выполняются в отдельных терминалах. Адреса задаются через `CONFIG_SERVER_URL`,
+`EUREKA_URL`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`.
+Config Server при bootRun ищет `../config/`; для JAR из корня задайте `CONFIG_REPO=file:./config/`.
 
 ## Разбор бизнес-сервисов
 
@@ -172,7 +143,7 @@ TimeLimiter и дополнительный executor Spring Cloud отключе
 со статусом 503. Ответы 404/422 сохраняют статус. Положительных fallback-ответов нет:
 ошибка проверки пользователя или источника прерывает операцию до транзакции БД.
 Circuit защищает только удалённый Feign-вызов, поэтому ошибки собственной БД не входят
-в статистику зависимости. Роли и JWT остаются областью ЛР3.
+в статистику зависимости. Роли и JWT project-service/gateway описаны выше; подключение tracking/registry — задачи B1–B4 ЛР3.
 
 Таймауты можно переопределить переменными окружения сервиса `FEIGN_CONNECT_TIMEOUT_MS`,
 `FEIGN_READ_TIMEOUT_MS`; circuit — `CB_WINDOW_SIZE`, `CB_MIN_CALLS`, `CB_FAILURE_RATE`,

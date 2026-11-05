@@ -6,3 +6,5 @@ HELP.md
 
 .env
 __pycache__/
+
+secrets/

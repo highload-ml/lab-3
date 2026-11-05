@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +38,7 @@ public class ProjectMembershipService {
     private final ProjectMapper projectMapper;
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'MANAGE')")
     public MemberResponse addMember(UUID projectId, AddMemberRequest request) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException(projectId));
@@ -54,10 +56,12 @@ public class ProjectMembershipService {
         }
     }
 
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public MemberResponse getMember(UUID projectId, UUID userId) {
         return projectMapper.toMemberResponse(findMembership(projectId, userId));
     }
 
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public Page<MemberResponse> findMembers(UUID projectId, Pageable pageable) {
         if (!projectRepository.existsById(projectId)) {
             throw new ProjectNotFoundException(projectId);
@@ -66,7 +70,9 @@ public class ProjectMembershipService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'MANAGE')")
     public MemberResponse changeRole(UUID projectId, UUID userId, UpdateMemberRoleRequest request) {
+        projectRepository.lockById(projectId).orElseThrow(() -> new ProjectNotFoundException(projectId));
         ProjectMembership membership = findMembership(projectId, userId);
         if (request.role() != ProjectRole.OWNER) {
             requireNotLastOwner(membership);
@@ -76,7 +82,9 @@ public class ProjectMembershipService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'MANAGE')")
     public void removeMember(UUID projectId, UUID userId) {
+        projectRepository.lockById(projectId).orElseThrow(() -> new ProjectNotFoundException(projectId));
         ProjectMembership membership = findMembership(projectId, userId);
         requireNotLastOwner(membership);
         membershipRepository.delete(membership);

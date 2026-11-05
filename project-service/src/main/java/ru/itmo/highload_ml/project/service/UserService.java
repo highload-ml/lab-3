@@ -1,5 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -26,12 +28,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserService {
 
+    private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final TransactionOperations transactionOperations;
     private final ProjectMembershipRepository membershipRepository;
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @PreAuthorize("hasRole('SUPERVISOR')")
     public UserResponse create(CreateUserRequest request) {
 
         return transactionOperations.execute(status -> {
@@ -39,22 +43,25 @@ public class UserService {
             try {
 
                 return userMapper.toResponse(
-                        userRepository.saveAndFlush(new User(request.nickname(), "123", request.role())));
+                        userRepository.saveAndFlush(new User(request.nickname(), passwordEncoder.encode(request.password()), request.role())));
             } catch (DataIntegrityViolationException e) {
                 throw new NicknameAlreadyTakenException(request.nickname());
             }
         });
     }
 
+    @PreAuthorize("hasRole('SUPERVISOR') or #id == @currentUser.id()")
     public UserResponse getById(UUID id) {
         return userMapper.toResponse(findUser(id));
     }
 
+    @PreAuthorize("hasRole('SUPERVISOR')")
     public Page<UserResponse> findAll(Pageable pageable) {
         return userRepository.findAll(pageable).map(userMapper::toResponse);
     }
 
     @Transactional
+    @PreAuthorize("hasRole('SUPERVISOR')")
     public UserResponse update(UUID id, UpdateUserRequest request) {
         User user = findUser(id);
         if (!user.getNickname().equals(request.nickname())) {
@@ -71,12 +78,21 @@ public class UserService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('SUPERVISOR')")
     public void delete(UUID id) {
         User user = findUser(id);
         if (membershipRepository.existsByIdUserId(id)) {
             throw new UserHasMembershipsException(id);
         }
         userRepository.delete(user);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public void resetPassword(UUID id, String password) {
+        if (!ru.itmo.highload_ml.shared.security.PasswordValidator.valid(password))
+            throw new IllegalArgumentException("Invalid password length");
+        findUser(id).resetPassword(passwordEncoder.encode(password));
     }
 
     private User findUser(UUID id) {

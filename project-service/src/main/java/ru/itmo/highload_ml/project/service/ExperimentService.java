@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ public class ExperimentService {
     private final ExperimentMapper mapper;
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse create(UUID projectId, CreateExperimentRequest request) {
         Project project = findProject(projectId);
         requireNameFree(projectId, request.name());
@@ -40,12 +42,14 @@ public class ExperimentService {
         return mapper.toResponse(experiment);
     }
 
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public ExperimentResponse getById(UUID projectId, UUID experimentId) {
         requireProject(projectId);
         return mapper.toResponse(experimentRepository.findWithTagsByIdAndProject_IdAndActiveTrue(experimentId, projectId)
                 .orElseThrow(() -> new ExperimentNotFoundException(experimentId)));
     }
 
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public Page<ExperimentResponse> findAll(UUID projectId, UUID tagId, Pageable pageable) {
         requireProject(projectId);
         Page<Experiment> page = tagId == null
@@ -56,6 +60,7 @@ public class ExperimentService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse update(UUID projectId, UUID experimentId, CreateExperimentRequest request) {
         findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
@@ -69,6 +74,7 @@ public class ExperimentService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse addTag(UUID projectId, UUID experimentId, UUID tagId) {
         findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
@@ -79,6 +85,7 @@ public class ExperimentService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse removeTag(UUID projectId, UUID experimentId, UUID tagId) {
         findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
@@ -89,6 +96,7 @@ public class ExperimentService {
     }
 
     @Transactional
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public void delete(UUID projectId, UUID experimentId) {
         findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
