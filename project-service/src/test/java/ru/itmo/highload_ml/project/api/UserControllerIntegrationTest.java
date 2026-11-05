@@ -36,7 +36,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void createReturns201WithLocationAndHidesPassword() throws Exception {
-        mockMvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(USERS).contentType(MediaType.APPLICATION_JSON)
                         .content(userJson("alice", "password123", "ML_ENGINEER")))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", matchesPattern(".*/api/v1/users/[0-9a-f-]{36}$")))
@@ -52,7 +52,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
     void createdUserIsReachableByLocation() throws Exception {
         String location = createUser("alice", "REVIEWER");
 
-        mockMvc.perform(get(location))
+        perform(mockMvc, get(location))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("alice"))
                 .andExpect(jsonPath("$.role").value("REVIEWER"));
@@ -62,7 +62,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
     void createWithDuplicateNicknameReturns409() throws Exception {
         createUser("alice", "SUPERVISOR");
 
-        mockMvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(USERS).contentType(MediaType.APPLICATION_JSON)
                         .content(userJson("alice", "password123", "REVIEWER")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
@@ -71,7 +71,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void createWithInvalidBodyReturns400WithFieldErrors() throws Exception {
-        mockMvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(USERS).contentType(MediaType.APPLICATION_JSON)
                         .content(userJson("a b", "short", "SUPERVISOR")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.validationErrors.nickname").exists())
@@ -80,7 +80,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void createWithUnknownRoleReturns400() throws Exception {
-        mockMvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(USERS).contentType(MediaType.APPLICATION_JSON)
                         .content(userJson("alice", "password123", "ROOT")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.stackTrace").doesNotExist());
@@ -88,14 +88,14 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void getUnknownUserReturns404() throws Exception {
-        mockMvc.perform(get(USERS + "/" + UUID.randomUUID()))
+        perform(mockMvc, get(USERS + "/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
 
     @Test
     void getWithMalformedIdReturns400() throws Exception {
-        mockMvc.perform(get(USERS + "/not-a-uuid"))
+        perform(mockMvc, get(USERS + "/not-a-uuid"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -105,13 +105,13 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
         createUser("bob", "ML_ENGINEER");
         createUser("carol", "REVIEWER");
 
-        mockMvc.perform(get(USERS).param("page", "0").param("size", "2"))
+        perform(mockMvc, get(USERS).param("page", "0").param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "3"))
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].nickname").value("alice"));
 
-        mockMvc.perform(get(USERS).param("page", "1").param("size", "2"))
+        perform(mockMvc, get(USERS).param("page", "1").param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].nickname").value("carol"));
@@ -124,7 +124,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
             userRepository.save(new User("user" + i, "hash", UserRole.ML_ENGINEER));
         }
 
-        mockMvc.perform(get(USERS).param("size", "1000"))
+        perform(mockMvc, get(USERS).param("size", "1000"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "55"))
                 .andExpect(jsonPath("$", hasSize(50)));
@@ -132,7 +132,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void listRejectsNegativePage() throws Exception {
-        mockMvc.perform(get(USERS).param("page", "-1"))
+        perform(mockMvc, get(USERS).param("page", "-1"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -140,7 +140,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
     void updateChangesNicknameAndRole() throws Exception {
         String location = createUser("alice", "REVIEWER");
 
-        mockMvc.perform(put(location).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, put(location).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nickname": "alice2", "role": "SUPERVISOR"}
                                 """))
@@ -154,7 +154,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
         createUser("alice", "SUPERVISOR");
         String bob = createUser("bob", "REVIEWER");
 
-        mockMvc.perform(put(bob).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, put(bob).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nickname": "alice", "role": "REVIEWER"}
                                 """))
@@ -163,7 +163,7 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void updateUnknownUserReturns404() throws Exception {
-        mockMvc.perform(put(USERS + "/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, put(USERS + "/" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nickname": "ghost", "role": "REVIEWER"}
                                 """))
@@ -174,13 +174,13 @@ class UserControllerIntegrationTest extends ProjectModuleIntegrationTest {
     void deleteReturns204ThenUserIsGone() throws Exception {
         String location = createUser("alice", "SUPERVISOR");
 
-        mockMvc.perform(delete(location)).andExpect(status().isNoContent());
-        mockMvc.perform(get(location)).andExpect(status().isNotFound());
-        mockMvc.perform(delete(location)).andExpect(status().isNotFound());
+        perform(mockMvc, delete(location)).andExpect(status().isNoContent());
+        perform(mockMvc, get(location)).andExpect(status().isNotFound());
+        perform(mockMvc, delete(location)).andExpect(status().isNotFound());
     }
 
     private String createUser(String nickname, String role) throws Exception {
-        String location = mockMvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post(USERS).contentType(MediaType.APPLICATION_JSON)
                         .content(userJson(nickname, "password123", role)))
                 .andExpect(status().isCreated())
                 .andReturn()

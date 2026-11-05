@@ -1,7 +1,9 @@
 package ru.itmo.highload_ml.tracking.port;
+
 import java.util.UUID;
 import reactor.core.publisher.Mono;
+import ru.itmo.highload_ml.tracking.security.Actor;
+
 public interface ProjectAccess {
-    Mono<Void> requireActiveExperiment(UUID experimentId);
-    Mono<Void> requireAuthor(UUID experimentId, UUID authorId);
+    Mono<Void> requireExperiment(UUID experimentId, String permission, boolean active, Actor actor);
 }

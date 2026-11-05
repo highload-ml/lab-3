@@ -20,6 +20,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ProblemDetail handle(Exception error, ServerWebExchange exchange) {
         HttpStatus status = switch (error) {
+            case org.springframework.security.access.AccessDeniedException ignored -> HttpStatus.FORBIDDEN;
+            case org.springframework.security.core.AuthenticationException ignored -> HttpStatus.UNAUTHORIZED;
             case NotFoundException ignored -> HttpStatus.NOT_FOUND;
             case ConflictException ignored -> HttpStatus.CONFLICT;
             case DuplicateKeyException ignored -> HttpStatus.CONFLICT;
@@ -43,6 +45,7 @@ public class ApiExceptionHandler {
             problem.setDetail("Request validation failed");
             problem.setProperty("validationErrors", fields);
         }
+        if (problem.getStatus() == 401) exchange.getResponse().getHeaders().set("WWW-Authenticate", "Bearer");
         problem.setInstance(exchange.getRequest().getURI());
         exchange.getResponse().setStatusCode(org.springframework.http.HttpStatusCode.valueOf(problem.getStatus()));
         return problem;

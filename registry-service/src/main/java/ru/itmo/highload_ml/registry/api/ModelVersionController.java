@@ -2,6 +2,9 @@ package ru.itmo.highload_ml.registry.api;
 
 import java.net.URI;
 import java.util.UUID;
+import ru.itmo.highload_ml.registry.security.Actor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.concurrent.Callable;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -40,16 +43,16 @@ public class ModelVersionController {
     @ApiResponse(responseCode = "409", description = "Artifact already registered")
     public Mono<ModelVersionResponse> register(@PathVariable UUID projectId,
                                                @Valid @RequestBody RegisterModelVersionRequest request,
-                                               ServerHttpResponse response) {
-        return blocking(() -> service.register(projectId, request)).doOnNext(created -> response.getHeaders()
+                                               ServerHttpResponse response, @AuthenticationPrincipal Jwt jwt) {
+        return blocking(() -> service.register(projectId, request, Actor.from(jwt))).doOnNext(created -> response.getHeaders()
                 .setLocation(URI.create("/api/v1/projects/" + projectId + "/model-versions/" + created.id())));
     }
 
     @GetMapping("/{versionId}")
     @Operation(summary = "Get a model version")
     @ApiResponse(responseCode = "200", description = "Version found")
-    public Mono<ModelVersionResponse> get(@PathVariable UUID projectId, @PathVariable UUID versionId) {
-        return blocking(() -> service.getById(projectId, versionId));
+    public Mono<ModelVersionResponse> get(@PathVariable UUID projectId, @PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
+        return blocking(() -> service.getById(projectId, versionId, Actor.from(jwt)));
     }
 
     @GetMapping
@@ -58,9 +61,9 @@ public class ModelVersionController {
     public Flux<ModelVersionResponse> findAll(@PathVariable UUID projectId,
                                              @RequestParam(defaultValue = "0") int page,
                                              @RequestParam(defaultValue = "20") int size,
-                                             ServerHttpResponse response) {
+                                             ServerHttpResponse response, @AuthenticationPrincipal Jwt jwt) {
         var pageable = pagination.pageRequest(page, size);
-        return blocking(() -> service.findAll(projectId, pageable)).flatMapMany(result -> {
+        return blocking(() -> service.findAll(projectId, pageable, Actor.from(jwt))).flatMapMany(result -> {
             response.getHeaders().set("X-Total-Count", Long.toString(result.getTotalElements()));
             return Flux.fromIterable(result.getContent());
         });
@@ -69,24 +72,22 @@ public class ModelVersionController {
     @GetMapping("/production")
     @Operation(summary = "Get current production version")
     @ApiResponse(responseCode = "200", description = "Production version found")
-    public Mono<ModelVersionResponse> production(@PathVariable UUID projectId) {
-        return blocking(() -> service.getProduction(projectId));
+    public Mono<ModelVersionResponse> production(@PathVariable UUID projectId, @AuthenticationPrincipal Jwt jwt) {
+        return blocking(() -> service.getProduction(projectId, Actor.from(jwt)));
     }
 
     @PostMapping("/{versionId}/stage")
     @Operation(summary = "Move NEW to STAGING")
     @ApiResponse(responseCode = "200", description = "Version staged")
-    public Mono<ModelVersionResponse> stage(@PathVariable UUID projectId, @PathVariable UUID versionId,
-                                            @Valid @RequestBody ModelActionRequest request) {
-        return blocking(() -> service.stage(projectId, versionId, request.userId()));
+    public Mono<ModelVersionResponse> stage(@PathVariable UUID projectId, @PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
+        return blocking(() -> service.stage(projectId, versionId, Actor.from(jwt)));
     }
 
     @PostMapping("/{versionId}/promote")
     @Operation(summary = "Publish STAGING version and archive previous production")
     @ApiResponse(responseCode = "200", description = "Version promoted atomically")
-    public Mono<ModelVersionResponse> promote(@PathVariable UUID projectId, @PathVariable UUID versionId,
-                                              @Valid @RequestBody ModelActionRequest request) {
-        return blocking(() -> service.promote(projectId, versionId, request.userId()));
+    public Mono<ModelVersionResponse> promote(@PathVariable UUID projectId, @PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
+        return blocking(() -> service.promote(projectId, versionId, Actor.from(jwt)));
     }
 
     private <T> Mono<T> blocking(Callable<T> action) {

@@ -1,5 +1,6 @@
 package ru.itmo.highload_ml.tracking.service;
 import java.util.UUID;
+import ru.itmo.highload_ml.tracking.security.Actor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Pageable;
@@ -21,25 +22,25 @@ public class ArtifactService {
     private final TransactionalOperator transactions;
     private final RunService runService;
 
-    public Mono<ArtifactResponse> register(UUID id, CreateArtifactRequest request) {
-        return transactions.execute(status -> runs.findById(id)
+    public Mono<ArtifactResponse> register(UUID id, CreateArtifactRequest request, Actor actor) {
+        return runService.requireWrite(id, actor).then(Mono.defer(() -> transactions.execute(status -> runs.findById(id)
                 .switchIfEmpty(Mono.error(new RunNotFoundException(id)))
                 .flatMap(run -> run.getStatus() == RunStatus.RUNNING
                         ? artifacts.save(new Artifact(id, request.name(), request.type(), request.path(), request.sizeBytes()))
                         : Mono.error(new RunNotAcceptingArtifactsException(id, run.getStatus())))
-                .map(mapper::toResponse)).single();
+                .map(mapper::toResponse)).single()));
     }
-    public Mono<ArtifactResponse> getById(UUID runId, UUID artifactId) {
-        return runService.requireRun(runId).then(artifacts.findByIdAndRunId(artifactId, runId))
+    public Mono<ArtifactResponse> getById(UUID runId, UUID artifactId, Actor actor) {
+        return runService.requireRun(runId, actor).then(artifacts.findByIdAndRunId(artifactId, runId))
                 .switchIfEmpty(Mono.error(new ArtifactNotFoundException(artifactId))).map(mapper::toResponse);
     }
-    public Mono<Long> count(UUID runId) { return runService.requireRun(runId).then(artifacts.countByRunId(runId)); }
-    public Flux<ArtifactResponse> findAll(UUID runId, Pageable pageable) {
-        return runService.requireRun(runId).thenMany(artifacts.findByRunId(runId, pageable)).map(mapper::toResponse);
+    public Mono<Long> count(UUID runId, Actor actor) { return runService.requireRun(runId, actor).then(artifacts.countByRunId(runId)); }
+    public Flux<ArtifactResponse> findAll(UUID runId, Pageable pageable, Actor actor) {
+        return runService.requireRun(runId, actor).thenMany(artifacts.findByRunId(runId, pageable)).map(mapper::toResponse);
     }
-    public Mono<ArtifactDetails> details(UUID id) {
+    public Mono<ArtifactDetails> details(UUID id, Actor actor) {
         return artifacts.findById(id).switchIfEmpty(Mono.error(new ArtifactNotFoundException(id)))
-                .flatMap(artifact -> runService.requireRun(artifact.getRunId()).map(run ->
+                .flatMap(artifact -> runService.requireRun(artifact.getRunId(), actor).map(run ->
                         new ArtifactDetails(id, run.getExperimentId(), artifact.getType(), run.getStatus())));
     }
     public record ArtifactDetails(UUID id, UUID experimentId, ArtifactType type, RunStatus runStatus) { }

@@ -1,5 +1,6 @@
 package ru.itmo.highload_ml.tracking.service;
 import java.util.UUID;
+import static ru.itmo.highload_ml.tracking.TestActor.ACTOR;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.ReactiveTransaction;
 import org.springframework.transaction.ReactiveTransactionManager;
@@ -26,8 +27,10 @@ class CommitVisibilityTest {
         var run = new Run(UUID.randomUUID(), UUID.randomUUID(), "run"); run.setId(id);
         when(repository.findById(id)).thenReturn(Mono.just(run));
         when(repository.save(run)).thenReturn(Mono.just(run));
-        var service = new RunService(repository, new RunMapper(), mock(ProjectAccess.class), TransactionalOperator.create(manager));
-        StepVerifier.create(service.start(id)).then(() -> assertThat(committed.tryEmitError(new IllegalStateException("commit failed")))
+        var projects = mock(ProjectAccess.class);
+        when(projects.requireExperiment(any(), any(), anyBoolean(), any())).thenReturn(Mono.empty());
+        var service = new RunService(repository, new RunMapper(), projects, TransactionalOperator.create(manager));
+        StepVerifier.create(service.start(id, ACTOR)).then(() -> assertThat(committed.tryEmitError(new IllegalStateException("commit failed")))
                 .isEqualTo(Sinks.EmitResult.OK)).expectErrorMessage("commit failed").verify();
     }
 }

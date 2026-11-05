@@ -1,6 +1,9 @@
 package ru.itmo.highload_ml.tracking.api;
 import java.net.URI;
 import java.util.UUID;
+import ru.itmo.highload_ml.tracking.security.Actor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,8 +33,8 @@ public class ArtifactController {
     @ApiResponse(responseCode = "404", description = "Run not found")
     @ApiResponse(responseCode = "409", description = "Duplicate")
     @ApiResponse(responseCode = "422", description = "Run must be RUNNING")
-    public Mono<ArtifactResponse> register(@PathVariable UUID runId, @Valid @RequestBody CreateArtifactRequest request, ServerHttpResponse response) {
-        return service.register(runId, request).doOnNext(created -> response.getHeaders()
+    public Mono<ArtifactResponse> register(@PathVariable UUID runId, @Valid @RequestBody CreateArtifactRequest request, ServerHttpResponse response, @AuthenticationPrincipal Jwt jwt) {
+        return service.register(runId, request, Actor.from(jwt)).doOnNext(created -> response.getHeaders()
                 .setLocation(URI.create("/api/v1/runs/" + runId + "/artifacts/" + created.id())));
     }
 
@@ -39,18 +42,18 @@ public class ArtifactController {
     @Operation(summary = "Get artifact in run")
     @ApiResponse(responseCode = "200", description = "Found")
     @ApiResponse(responseCode = "404", description = "Run or artifact not found")
-    public Mono<ArtifactResponse> get(@PathVariable UUID runId, @PathVariable UUID id) { return service.getById(runId, id); }
+    public Mono<ArtifactResponse> get(@PathVariable UUID runId, @PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) { return service.getById(runId, id, Actor.from(jwt)); }
     @GetMapping
     @Operation(summary = "List artifacts", description = "JSON array, maximum 50 items. Total count in X-Total-Count.")
     @ApiResponse(responseCode = "200", description = "Page and total count header")
     @ApiResponse(responseCode = "400", description = "Invalid pagination")
     @ApiResponse(responseCode = "404", description = "Run not found")
     public Flux<ArtifactResponse> findAll(@PathVariable UUID runId, @RequestParam(defaultValue = "0") int page,
-                                       @RequestParam(defaultValue = "20") int size, ServerHttpResponse response) {
+                                       @RequestParam(defaultValue = "20") int size, ServerHttpResponse response, @AuthenticationPrincipal Jwt jwt) {
         var pageable = pagination.page(page, size, "createdAt", "id");
-        return service.count(runId).flatMapMany(count -> {
+        return service.count(runId, Actor.from(jwt)).flatMapMany(count -> {
             response.getHeaders().set("X-Total-Count", Long.toString(count));
-            return service.findAll(runId, pageable);
+            return service.findAll(runId, pageable, Actor.from(jwt));
         });
     }
 }

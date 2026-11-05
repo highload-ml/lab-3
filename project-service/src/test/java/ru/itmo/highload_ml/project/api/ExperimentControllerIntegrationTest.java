@@ -38,7 +38,7 @@ class ExperimentControllerIntegrationTest extends ProjectModuleIntegrationTest {
         UUID otherProjectId = projectRepository.saveAndFlush(new Project("churn", null)).getId();
         String collection = experiments(projectId);
 
-        String location = mockMvc.perform(post(collection).contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post(collection).contentType(MediaType.APPLICATION_JSON)
                         .content(""" 
                                 {"name":"baseline","description":"first version"}
                                 """))
@@ -51,18 +51,18 @@ class ExperimentControllerIntegrationTest extends ProjectModuleIntegrationTest {
         assertThat(location).isNotNull();
         UUID experimentId = UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
 
-        mockMvc.perform(get(experiments(otherProjectId) + "/" + experimentId))
+        perform(mockMvc, get(experiments(otherProjectId) + "/" + experimentId))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(get(location)).andExpect(status().isOk())
+        perform(mockMvc, get(location)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tags", hasSize(0)));
-        mockMvc.perform(put(location).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, put(location).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"baseline-v2\",\"description\":\"updated\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.description").value("updated"));
-        mockMvc.perform(delete(location)).andExpect(status().isNoContent());
+        perform(mockMvc, delete(location)).andExpect(status().isNoContent());
         assertThat(experimentRepository.findById(experimentId).orElseThrow().isActive()).isFalse();
-        mockMvc.perform(get(location)).andExpect(status().isNotFound());
-        mockMvc.perform(delete(location)).andExpect(status().isNotFound());
+        perform(mockMvc, get(location)).andExpect(status().isNotFound());
+        perform(mockMvc, delete(location)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -73,29 +73,29 @@ class ExperimentControllerIntegrationTest extends ProjectModuleIntegrationTest {
         String first = createExperiment(collection, "first");
         createExperiment(collection, "second");
         createExperiment(experiments(otherProjectId), "third");
-        String tagLocation = mockMvc.perform(post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
+        String tagLocation = perform(mockMvc, post("/api/v1/tags").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"important\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
         UUID tagId = UUID.fromString(tagLocation.substring(tagLocation.lastIndexOf('/') + 1));
 
-        mockMvc.perform(put(first + "/tags/" + tagId)).andExpect(status().isOk())
+        perform(mockMvc, put(first + "/tags/" + tagId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tags[0].name").value("important"));
-        mockMvc.perform(put(first + "/tags/" + tagId)).andExpect(status().isOk())
+        perform(mockMvc, put(first + "/tags/" + tagId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tags", hasSize(1)));
-        mockMvc.perform(get(collection).param("page", "1").param("size", "1"))
+        perform(mockMvc, get(collection).param("page", "1").param("size", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
                 .andExpect(jsonPath("$", hasSize(1)));
-        mockMvc.perform(get(collection).param("tagId", tagId.toString()))
+        perform(mockMvc, get(collection).param("tagId", tagId.toString()))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
                 .andExpect(jsonPath("$[0].name").value("first"));
-        mockMvc.perform(delete(first + "/tags/" + tagId)).andExpect(status().isNoContent());
-        mockMvc.perform(delete(first + "/tags/" + tagId)).andExpect(status().isNoContent());
+        perform(mockMvc, delete(first + "/tags/" + tagId)).andExpect(status().isNoContent());
+        perform(mockMvc, delete(first + "/tags/" + tagId)).andExpect(status().isNoContent());
         assertThat(tagRepository.existsById(tagId)).isTrue();
 
         for (int i = 0; i < 49; i++) {
             createExperiment(collection, "extra-" + i);
         }
-        mockMvc.perform(get(collection).param("size", "100"))
+        perform(mockMvc, get(collection).param("size", "100"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "51"))
                 .andExpect(jsonPath("$", hasSize(50)));
     }
@@ -107,23 +107,23 @@ class ExperimentControllerIntegrationTest extends ProjectModuleIntegrationTest {
         String first = createExperiment(collection, "first");
         createExperiment(collection, "taken");
 
-        mockMvc.perform(post(collection).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(collection).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\" \"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.validationErrors.name").exists());
-        mockMvc.perform(post(collection).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(collection).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"first\"}"))
                 .andExpect(status().isConflict());
-        mockMvc.perform(put(first).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, put(first).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"taken\"}"))
                 .andExpect(status().isConflict());
-        mockMvc.perform(put(first + "/tags/" + UUID.randomUUID())).andExpect(status().isNotFound());
-        mockMvc.perform(get(collection).param("page", "-1")).andExpect(status().isBadRequest());
-        mockMvc.perform(get(collection).param("tagId", "bad-id")).andExpect(status().isBadRequest());
-        mockMvc.perform(get(experiments(UUID.randomUUID()))).andExpect(status().isNotFound());
+        perform(mockMvc, put(first + "/tags/" + UUID.randomUUID())).andExpect(status().isNotFound());
+        perform(mockMvc, get(collection).param("page", "-1")).andExpect(status().isBadRequest());
+        perform(mockMvc, get(collection).param("tagId", "bad-id")).andExpect(status().isBadRequest());
+        perform(mockMvc, get(experiments(UUID.randomUUID()))).andExpect(status().isNotFound());
     }
 
     private String createExperiment(String collection, String name) throws Exception {
-        String location = mockMvc.perform(post(collection).contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post(collection).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + name + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
         assertThat(location).isNotNull();

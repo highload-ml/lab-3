@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.registry.service;
 
 import java.util.UUID;
+import ru.itmo.highload_ml.registry.security.Actor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,9 +19,10 @@ public class RegistryService {
     private final TrackingClient tracking;
     private final ModelVersionService versions;
 
-    public ModelVersionResponse register(UUID projectId, RegisterModelVersionRequest request) {
-        projects.membership(projectId, request.userId());
-        var artifact = tracking.artifact(request.artifactId());
+    public ModelVersionResponse register(UUID projectId, RegisterModelVersionRequest request, Actor actor) {
+        actor.require("ML_ENGINEER");
+        projects.checkAccess(projectId, "WRITE", actor.getAuthorization());
+        var artifact = tracking.artifact(request.artifactId(), actor.getAuthorization());
         if (!"MODEL".equals(artifact.type())) {
             throw new InvalidModelArtifactException(request.artifactId(), "artifact type must be MODEL");
         }
@@ -28,34 +30,36 @@ public class RegistryService {
             throw new InvalidModelArtifactException(request.artifactId(), "source run must be COMPLETED");
         }
 
-        if (!projectId.equals(projects.experiment(artifact.experimentId()).projectId())) {
+        if (!projectId.equals(projects.experiment(artifact.experimentId(), actor.getAuthorization()).projectId())) {
             throw new InvalidModelArtifactException(request.artifactId(), "artifact belongs to another project");
         }
         return versions.register(projectId, request.artifactId());
     }
 
-    public ModelVersionResponse getById(UUID projectId, UUID id) {
-        projects.project(projectId);
+    public ModelVersionResponse getById(UUID projectId, UUID id, Actor actor) {
+        projects.checkAccess(projectId, "READ", actor.getAuthorization());
         return versions.getById(projectId, id);
     }
 
-    public Page<ModelVersionResponse> findAll(UUID projectId, Pageable pageable) {
-        projects.project(projectId);
+    public Page<ModelVersionResponse> findAll(UUID projectId, Pageable pageable, Actor actor) {
+        projects.checkAccess(projectId, "READ", actor.getAuthorization());
         return versions.findAll(projectId, pageable);
     }
 
-    public ModelVersionResponse getProduction(UUID projectId) {
-        projects.project(projectId);
+    public ModelVersionResponse getProduction(UUID projectId, Actor actor) {
+        projects.checkAccess(projectId, "READ", actor.getAuthorization());
         return versions.getProduction(projectId);
     }
 
-    public ModelVersionResponse stage(UUID projectId, UUID id, UUID userId) {
-        projects.membership(projectId, userId);
+    public ModelVersionResponse stage(UUID projectId, UUID id, Actor actor) {
+        actor.require("REVIEWER");
+        projects.checkAccess(projectId, "REVIEW", actor.getAuthorization());
         return versions.stage(projectId, id);
     }
 
-    public ModelVersionResponse promote(UUID projectId, UUID id, UUID userId) {
-        projects.membership(projectId, userId);
+    public ModelVersionResponse promote(UUID projectId, UUID id, Actor actor) {
+        actor.require("REVIEWER");
+        projects.checkAccess(projectId, "REVIEW", actor.getAuthorization());
         return versions.promote(projectId, id);
     }
 }

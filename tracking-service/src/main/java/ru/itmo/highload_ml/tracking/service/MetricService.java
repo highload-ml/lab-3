@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.tracking.service;
 import java.util.List;
 import java.util.UUID;
+import ru.itmo.highload_ml.tracking.security.Actor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Pageable;
@@ -22,27 +23,27 @@ public class MetricService {
     private final TransactionalOperator transactions;
     private final RunService runService;
 
-    public Mono<MetricResponse> log(UUID id, CreateMetricRequest request) {
-        return logBatch(id, new CreateMetricsRequest(List.of(request))).single();
+    public Mono<MetricResponse> log(UUID id, CreateMetricRequest request, Actor actor) {
+        return logBatch(id, new CreateMetricsRequest(List.of(request)), actor).single();
     }
 
-    public Flux<MetricResponse> logBatch(UUID id, CreateMetricsRequest request) {
-        return transactions.execute(status -> runs.findById(id)
+    public Flux<MetricResponse> logBatch(UUID id, CreateMetricsRequest request, Actor actor) {
+        return runService.requireWrite(id, actor).then(Mono.defer(() -> transactions.execute(status -> runs.findById(id)
                 .switchIfEmpty(Mono.error(new RunNotFoundException(id)))
                 .flatMap(run -> {
                     if (run.getStatus() != RunStatus.RUNNING) return Mono.error(new RunNotRunningException(id, run.getStatus()));
                     return Flux.fromIterable(request.metrics()).concatMap(metric -> metrics.save(
                             new Metric(id, metric.name(), metric.value(), metric.step())))
                             .map(mapper::toResponse).collectList();
-                })).single()
+                })).single()))
                 .flatMapMany(Flux::fromIterable);
     }
-    public Mono<MetricResponse> getById(UUID runId, UUID metricId) {
-        return runService.requireRun(runId).then(metrics.findByIdAndRunId(metricId, runId))
+    public Mono<MetricResponse> getById(UUID runId, UUID metricId, Actor actor) {
+        return runService.requireRun(runId, actor).then(metrics.findByIdAndRunId(metricId, runId))
                 .switchIfEmpty(Mono.error(new MetricNotFoundException(metricId))).map(mapper::toResponse);
     }
-    public Mono<Long> count(UUID runId) { return runService.requireRun(runId).then(metrics.countByRunId(runId)); }
-    public Flux<MetricResponse> findAll(UUID runId, Pageable pageable) {
-        return runService.requireRun(runId).thenMany(metrics.findByRunId(runId, pageable)).map(mapper::toResponse);
+    public Mono<Long> count(UUID runId, Actor actor) { return runService.requireRun(runId, actor).then(metrics.countByRunId(runId)); }
+    public Flux<MetricResponse> findAll(UUID runId, Pageable pageable, Actor actor) {
+        return runService.requireRun(runId, actor).thenMany(metrics.findByRunId(runId, pageable)).map(mapper::toResponse);
     }
 }
