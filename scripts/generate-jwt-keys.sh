@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
-umask 077
+
+# Never overwrite an existing key pair: rotating a key invalidates all tokens.
 mkdir -p secrets
 if [[ -e secrets/jwt-private.pem || -e secrets/jwt-public.pem ]]; then
-  echo "JWT keys already exist; refusing to overwrite" >&2
+  echo "JWT key already exists; refusing to overwrite" >&2
   exit 1
 fi
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/jwt-private.pem
 openssl pkey -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
-# Only the owner may read the private key.
+# Compose runs Java as uid 10001. Keep directory private on the host;
+# explicitly mounted individual files must be readable by the container user.
 chmod 700 secrets
-chmod 600 secrets/jwt-private.pem
-chmod 644 secrets/jwt-public.pem
+chmod 644 secrets/jwt-private.pem secrets/jwt-public.pem
