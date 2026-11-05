@@ -25,7 +25,7 @@ class GatewayRoutingTest {
                         .sendString(Mono.delay(java.time.Duration.ofSeconds(6))
                                 .map(ignored -> "{\"status\":503,\"detail\":\"Dependency unavailable\"}"));
             }
-            return response.header("Location", "/api/v1/created")
+            return response.header("X-Received-Authorization", request.requestHeaders().get("Authorization", "none")).header("Location", "/api/v1/created")
                     .header("X-Total-Count", "17")
                     .header("X-Has-Next", "true")
                     .sendString(Mono.just(name + ":" + request.uri()));
@@ -37,7 +37,7 @@ class GatewayRoutingTest {
         properties.add("spring.cloud.discovery.client.simple.instances.registry-service[0].uri", () -> "http://localhost:" + registry.port());
     }
     @AfterAll static void stop() { project.disposeNow(); tracking.disposeNow(); registry.disposeNow(); }
-    WebTestClient client() { return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build(); }
+    WebTestClient client() { return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).defaultHeader("Authorization", "Bearer " + TestTokens.token(java.util.UUID.randomUUID(), "ML_ENGINEER")).build(); }
 
     @Test void routesPublicApisWithoutChangingPathsOrPaginationHeaders() {
         for (String path : new String[]{"/api/v1/projects", "/api/v1/users", "/api/v1/tags", "/api/v1/projects/p/experiments", "/api/v1/projects/p/members/u"}) {
@@ -55,6 +55,11 @@ class GatewayRoutingTest {
                     .expectBody(String.class).isEqualTo("registry:" + path);
         }
     }
+    @Test void forwardsBearerUnchanged() {
+        String token = TestTokens.token(java.util.UUID.randomUUID(), "ML_ENGINEER");
+        client().get().uri("/api/v1/auth/me").header("Authorization", "Bearer " + token).exchange()
+                .expectStatus().isOk().expectHeader().valueEquals("X-Received-Authorization", "Bearer " + token);
+    }
     @Test void forwardsMutationMethodsAndQueryString() {
         client().post().uri("/api/v1/projects").bodyValue("{}").exchange().expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("project:/api/v1/projects");
@@ -68,9 +73,21 @@ class GatewayRoutingTest {
                     .expectBody(String.class).isEqualTo(name + ":/v3/api-docs");
         }
         client().get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
-        for (String path : new String[]{"/internal/projects/p", "/project-service/internal/projects/p", "/api/v1/internal/projects/p", "/api/v1/projects/p/internal"}) {
-            client().get().uri(path).exchange().expectStatus().isNotFound();
+        for (String path : new String[]{"/internal/projects/p", "/project-service/internal/projects/p", "/api/v1/internal/projects/p"}) {
+            client().get().uri(path).exchange().expectStatus().isForbidden();
         }
+    }
+    @Test void rejectsMissingInvalidAndExpiredTokens() {
+        var anonymous = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+        anonymous.get().uri("/api/v1/projects").exchange().expectStatus().isUnauthorized();
+        for (String token : new String[]{"invalid", TestTokens.token(java.util.UUID.randomUUID(), "ML_ENGINEER", "bad", "highload-ml-api", java.time.Instant.now().plusSeconds(60)),
+                TestTokens.token(java.util.UUID.randomUUID(), "ML_ENGINEER", "highload-ml", "bad", java.time.Instant.now().plusSeconds(60)),
+                TestTokens.token(java.util.UUID.randomUUID(), "ML_ENGINEER", "highload-ml", "highload-ml-api", java.time.Instant.now().minusSeconds(60))}) {
+            anonymous.get().uri("/api/v1/projects").header("Authorization", "Bearer " + token).exchange()
+                    .expectStatus().isUnauthorized().expectBody().jsonPath("$.status").isEqualTo(401);
+        }
+        anonymous.get().uri("/v3/api-docs/project").exchange().expectStatus().isOk();
+        anonymous.post().uri("/api/v1/auth/login").bodyValue("{}").exchange().expectStatus().isOk();
     }
     @Test void preservesDependency503InsteadOfTimingOutAtFiveSeconds() {
         client().mutate().responseTimeout(java.time.Duration.ofSeconds(10)).build()

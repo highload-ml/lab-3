@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
+    @Spy private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder = org.springframework.security.crypto.factory.PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
     @Mock
     private UserRepository userRepository;
@@ -64,6 +65,8 @@ class UserServiceTest {
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(passwordEncoder.matches("password123", saved.getValue().getPasswordHash())).isTrue();
+        assertThat(saved.getValue().getPasswordHash()).isNotEqualTo("password123");
         assertThat(saved.getValue().getNickname()).isEqualTo("alice");
         assertThat(saved.getValue().getRole()).isEqualTo(UserRole.ML_ENGINEER);
         assertThat(response.nickname()).isEqualTo("alice");
@@ -74,7 +77,7 @@ class UserServiceTest {
     void createRejectsTakenNickname() {
         when(userRepository.existsByNickname("alice")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.create(new CreateUserRequest("alice", "password123", UserRole.ADMIN)))
+        assertThatThrownBy(() -> userService.create(new CreateUserRequest("alice", "password123", UserRole.SUPERVISOR)))
                 .isInstanceOf(NicknameAlreadyTakenException.class)
                 .hasMessageContaining("alice");
         verify(userRepository, never()).saveAndFlush(any());
@@ -85,7 +88,7 @@ class UserServiceTest {
         when(userRepository.existsByNickname("alice")).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("uk_users_nickname"));
 
-        assertThatThrownBy(() -> userService.create(new CreateUserRequest("alice", "password123", UserRole.ADMIN)))
+        assertThatThrownBy(() -> userService.create(new CreateUserRequest("alice", "password123", UserRole.SUPERVISOR)))
                 .isInstanceOf(NicknameAlreadyTakenException.class);
     }
 
@@ -126,10 +129,10 @@ class UserServiceTest {
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
         when(userRepository.existsByNickname("bobby")).thenReturn(false);
 
-        UserResponse response = userService.update(id, new UpdateUserRequest("bobby", UserRole.ADMIN));
+        UserResponse response = userService.update(id, new UpdateUserRequest("bobby", UserRole.SUPERVISOR));
 
         assertThat(response.nickname()).isEqualTo("bobby");
-        assertThat(response.role()).isEqualTo(UserRole.ADMIN);
+        assertThat(response.role()).isEqualTo(UserRole.SUPERVISOR);
         verify(userRepository).flush();
     }
 
@@ -177,7 +180,7 @@ class UserServiceTest {
     @Test
     void deleteRemovesExistingUser() {
         UUID id = UUID.randomUUID();
-        User user = new User("alice", "hash", UserRole.ADMIN);
+        User user = new User("alice", "hash", UserRole.SUPERVISOR);
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
 
         userService.delete(id);
@@ -189,7 +192,7 @@ class UserServiceTest {
     void deleteRejectsUserWhoStillBelongsToProjects() {
         UUID id = UUID.randomUUID();
         when(userRepository.findById(id))
-                .thenReturn(Optional.of(new User("alice", "hash", UserRole.ADMIN)));
+                .thenReturn(Optional.of(new User("alice", "hash", UserRole.SUPERVISOR)));
         when(membershipRepository.existsByIdUserId(id)).thenReturn(true);
 
         assertThatThrownBy(() -> userService.delete(id)).isInstanceOf(UserHasMembershipsException.class);

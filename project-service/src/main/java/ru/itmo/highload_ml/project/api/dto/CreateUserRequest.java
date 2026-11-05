@@ -16,10 +16,11 @@ public record CreateUserRequest(
 
         @Schema(example = "s3cure-Passw0rd", accessMode = Schema.AccessMode.WRITE_ONLY)
         @NotBlank
-        @Size(min = 8, max = 72)
+        @ru.itmo.highload_ml.shared.security.ValidPassword
         String password,
 
         @NotNull
         UserRole role
 ) {
+    @Override public String toString() { return "CreateUserRequest[redacted]"; }
 }

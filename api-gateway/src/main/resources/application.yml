@@ -3,3 +3,8 @@ spring:
     name: api-gateway
   config:
     import: "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+security:
+  jwt:
+    issuer: ${JWT_ISSUER:highload-ml}
+    public-key: ${JWT_PUBLIC_KEY:file:./secrets/jwt-public.pem}

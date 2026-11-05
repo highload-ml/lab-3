@@ -50,6 +50,14 @@ public class User {
         this.role = role;
     }
 
+    @Column(name = "password_reset_required", nullable = false)
+    private boolean passwordResetRequired;
+
+    public void resetPassword(String encoded) {
+        this.passwordHash = encoded;
+        this.passwordResetRequired = false;
+    }
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
