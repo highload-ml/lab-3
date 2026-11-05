@@ -1,26 +1,28 @@
 package ru.itmo.highload_ml.registry.api;
 
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
-import ru.itmo.highload_ml.registry.security.Actor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.concurrent.Callable;
-import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.reactive.ServerHttpResponse;
-import org.springframework.web.bind.annotation.*;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+
 import ru.itmo.highload_ml.registry.api.dto.*;
 import ru.itmo.highload_ml.registry.service.RegistryService;
+import ru.itmo.highload_ml.security.Actor;
 
 @RestController
 @RequestMapping(value = "/api/v1/projects/{projectId}/model-versions", produces = MediaType.APPLICATION_JSON_VALUE)

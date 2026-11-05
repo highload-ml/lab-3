@@ -10,16 +10,19 @@ ext {
 }
 
 subprojects {
-    apply plugin: 'java'
+    apply plugin: name == 'security-common' ? 'java-library' : 'java'
     apply plugin: 'jacoco'
-    apply plugin: 'org.springframework.boot'
+    if (name != 'security-common') apply plugin: 'org.springframework.boot'
     apply plugin: 'io.spring.dependency-management'
     group = 'ru.itmo'
     version = '0.0.1-SNAPSHOT'
     java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
     repositories { mavenCentral() }
     dependencyManagement {
-        imports { mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}" }
+        imports {
+            mavenBom 'org.springframework.boot:spring-boot-dependencies:4.1.1'
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+        }
     }
     dependencies {
         compileOnly 'org.projectlombok:lombok:1.18.48'
@@ -37,8 +40,10 @@ subprojects {
         useJUnitPlatform { includeTags 'integration' }
         shouldRunAfter tasks.named('test')
     }
-    tasks.named('bootJar') { archiveFileName = 'app.jar' }
-    tasks.named('jar') { enabled = false }
+    if (name != 'security-common') {
+        tasks.named('bootJar') { archiveFileName = 'app.jar' }
+        tasks.named('jar') { enabled = false }
+    }
     tasks.named('jacocoTestReport') {
         dependsOn tasks.named('test'), tasks.named('integrationTest')
         executionData(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
@@ -48,4 +53,13 @@ subprojects {
 }
 
 tasks.named('check') { dependsOn subprojects.collect { it.tasks.named('check') } }
-tasks.named('assemble') { dependsOn subprojects.collect { it.tasks.named('bootJar') } }
+tasks.named('assemble') { dependsOn subprojects.collect { it.tasks.named(it.name == 'security-common' ? 'jar' : 'bootJar') } }
+
+configure([project(':project-service'), project(':tracking-service'), project(':registry-service')]) {
+    jacocoTestCoverageVerification {
+        dependsOn test, integrationTest
+        executionData(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
+        violationRules { rule { limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = 0.70 } } }
+    }
+    check.dependsOn jacocoTestCoverageVerification
+}

@@ -1,7 +1,8 @@
-package ru.itmo.highload_ml.registry.security;
+package ru.itmo.highload_ml.security;
 
-import java.util.UUID;
 import java.util.Set;
+import java.util.UUID;
+
 import lombok.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;

@@ -1,13 +1,17 @@
 package ru.itmo.highload_ml.tracking.api;
+
 import java.util.UUID;
-import ru.itmo.highload_ml.tracking.security.Actor;
+
+import io.swagger.v3.oas.annotations.Hidden;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import lombok.RequiredArgsConstructor;
-import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
+
+import ru.itmo.highload_ml.security.Actor;
 import ru.itmo.highload_ml.tracking.service.ArtifactService;
+
 @Hidden
 @RestController
 @RequestMapping("/internal/artifacts")

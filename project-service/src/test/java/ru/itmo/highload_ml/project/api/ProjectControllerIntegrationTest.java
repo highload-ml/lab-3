@@ -190,10 +190,6 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     private User createOwner() {
         User owner = userRepository.save(new User("owner-" + UUID.randomUUID(), "hash", UserRole.ML_ENGINEER));
         actorId = owner.getId();
-        var authentication = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(owner.getId().toString(), "unused",
-                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPERVISOR")));
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
-        org.springframework.security.test.context.TestSecurityContextHolder.setAuthentication(authentication);
         return owner;
     }
 

@@ -24,7 +24,10 @@ class OpenApiEndpointTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.info.title").value("Experiment Tracking Platform API"))
                 .andExpect(jsonPath("$.info.version").value("v1"))
                 .andExpect(jsonPath("$.paths['/api/v1/projects/{projectId}/experiments'].post").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/tags'].post").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/tags'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users/{id}'].get.responses['400']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users/{id}'].get.responses['401']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users/{id}'].get.responses['403']").exists());
     }
 
     @Test

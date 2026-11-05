@@ -123,7 +123,6 @@ class ProjectMembershipServiceTest {
 
     @Test
     void getMemberThrowsWhenNotMember() {
-        when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findWithUserById(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> membershipService.getMember(project.getId(), alice.getId()))
@@ -131,17 +130,16 @@ class ProjectMembershipServiceTest {
     }
 
     @Test
-    void getMemberThrowsWhenProjectMissing() {
-        when(projectRepository.existsById(project.getId())).thenReturn(false);
-
-        assertThatThrownBy(() -> membershipService.getMember(project.getId(), alice.getId()))
-                .isInstanceOf(ProjectNotFoundException.class);
+    void getMemberDoesNotReloadTheProjectAfterAuthorization() {
+        var member = membership(project, alice, ProjectRole.OWNER);
+        when(membershipRepository.findWithUserById(member.getId())).thenReturn(Optional.of(member));
+        assertThat(membershipService.getMember(project.getId(), alice.getId()).role()).isEqualTo(ProjectRole.OWNER);
+        org.mockito.Mockito.verifyNoInteractions(projectRepository);
     }
 
     @Test
     void findMembersMapsPage() {
         Pageable pageable = PageRequest.of(0, 10);
-        when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findByIdProjectId(project.getId(), pageable)).thenReturn(
                 new PageImpl<>(List.of(membership(project, alice, ProjectRole.OWNER)), pageable, 1));
 
@@ -151,11 +149,11 @@ class ProjectMembershipServiceTest {
     }
 
     @Test
-    void findMembersThrowsWhenProjectMissing() {
-        when(projectRepository.existsById(project.getId())).thenReturn(false);
-
-        assertThatThrownBy(() -> membershipService.findMembers(project.getId(), PageRequest.of(0, 10)))
-                .isInstanceOf(ProjectNotFoundException.class);
+    void findMembersDoesNotReloadTheProjectAfterAuthorization() {
+        var page = PageRequest.of(0, 10);
+        when(membershipRepository.findByIdProjectId(project.getId(), page)).thenReturn(new PageImpl<>(List.of()));
+        assertThat(membershipService.findMembers(project.getId(), page)).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(projectRepository);
     }
 
     @Test
@@ -220,7 +218,6 @@ class ProjectMembershipServiceTest {
     @Test
     void removeMemberThrowsWhenNotMember() {
         when(projectRepository.lockById(project.getId())).thenReturn(Optional.of(project));
-        when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findWithUserById(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> membershipService.removeMember(project.getId(), alice.getId()))
@@ -230,7 +227,6 @@ class ProjectMembershipServiceTest {
     private ProjectMembership givenProjectWithMember(ProjectRole role) {
         when(projectRepository.lockById(project.getId())).thenReturn(Optional.of(project));
         ProjectMembership membership = membership(project, alice, role);
-        when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findWithUserById(membership.getId())).thenReturn(Optional.of(membership));
         return membership;
     }

@@ -65,7 +65,9 @@ class ArtifactServiceTest extends ServiceTestSupport {
         when(runService.requireRun(id, ACTOR)).thenReturn(Mono.just(run(RunStatus.RUNNING)));
         when(artifacts.countByRunId(id)).thenReturn(Mono.just(2L));
         when(artifacts.findByRunId(id, page)).thenReturn(Flux.just(new Artifact(id, "model", ArtifactType.MODEL, "a", 1)));
-        StepVerifier.create(service.count(id, ACTOR)).expectNext(2L).verifyComplete();
-        StepVerifier.create(service.findAll(id, page, ACTOR)).expectNextCount(1).verifyComplete();
+        var total = new java.util.concurrent.atomic.AtomicLong();
+        StepVerifier.create(service.findAll(id, page, ACTOR, total::set)).expectNextCount(1).verifyComplete();
+        assertThat(total.get()).isEqualTo(2);
+        verify(runService, times(1)).requireRun(id, ACTOR);
     }
 }

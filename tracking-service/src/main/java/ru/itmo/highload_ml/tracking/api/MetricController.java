@@ -1,20 +1,23 @@
 package ru.itmo.highload_ml.tracking.api;
+
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
-import ru.itmo.highload_ml.tracking.security.Actor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
-import jakarta.validation.Valid;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.tags.Tag;
+
+import ru.itmo.highload_ml.security.Actor;
 import ru.itmo.highload_ml.tracking.api.dto.*;
 import ru.itmo.highload_ml.tracking.service.MetricService;
 
@@ -60,9 +63,8 @@ public class MetricController {
     public Flux<MetricResponse> findAll(@PathVariable UUID runId, @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size, ServerHttpResponse response, @AuthenticationPrincipal Jwt jwt) {
         var pageable = pagination.page(page, size, "recordedAt", "id");
-        return service.count(runId, Actor.from(jwt)).flatMapMany(count -> {
-            response.getHeaders().set("X-Total-Count", Long.toString(count));
-            return service.findAll(runId, pageable, Actor.from(jwt));
-        });
+        var actor = Actor.from(jwt);
+        return service.findAll(runId, pageable, actor,
+                total -> response.getHeaders().set("X-Total-Count", Long.toString(total)));
     }
 }

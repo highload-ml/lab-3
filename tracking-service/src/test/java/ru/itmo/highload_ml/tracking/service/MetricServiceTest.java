@@ -66,7 +66,9 @@ class MetricServiceTest extends ServiceTestSupport {
         when(runService.requireRun(id, ACTOR)).thenReturn(Mono.just(run(RunStatus.RUNNING)));
         when(metrics.countByRunId(id)).thenReturn(Mono.just(4L));
         when(metrics.findByRunId(id, page)).thenReturn(Flux.just(new Metric(id, "loss", BigDecimal.ONE, 2)));
-        StepVerifier.create(service.count(id, ACTOR)).expectNext(4L).verifyComplete();
-        StepVerifier.create(service.findAll(id, page, ACTOR)).expectNextCount(1).verifyComplete();
+        var total = new java.util.concurrent.atomic.AtomicLong();
+        StepVerifier.create(service.findAll(id, page, ACTOR, total::set)).expectNextCount(1).verifyComplete();
+        assertThat(total.get()).isEqualTo(4);
+        verify(runService, times(1)).requireRun(id, ACTOR);
     }
 }

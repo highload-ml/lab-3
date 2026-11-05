@@ -1,16 +1,18 @@
 package ru.itmo.highload_ml.registry.service;
 
 import java.util.UUID;
-import ru.itmo.highload_ml.registry.security.Actor;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+
 import ru.itmo.highload_ml.registry.api.dto.ModelVersionResponse;
 import ru.itmo.highload_ml.registry.api.dto.RegisterModelVersionRequest;
 import ru.itmo.highload_ml.registry.client.ProjectClient;
 import ru.itmo.highload_ml.registry.client.TrackingClient;
 import ru.itmo.highload_ml.registry.exception.InvalidModelArtifactException;
+import ru.itmo.highload_ml.security.Actor;
 
 @Service
 @RequiredArgsConstructor

@@ -1,14 +1,19 @@
 package ru.itmo.highload_ml.project.api;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ProblemDetail;
@@ -23,15 +28,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
 import ru.itmo.highload_ml.project.api.dto.CreateProjectRequest;
 import ru.itmo.highload_ml.project.api.dto.ProjectResponse;
 import ru.itmo.highload_ml.project.api.dto.UpdateProjectRequest;
 import ru.itmo.highload_ml.project.service.ProjectService;
 
-import java.net.URI;
-import java.util.List;
-import java.util.UUID;
-
+@ApiResponses({
+        @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+        @ApiResponse(responseCode = "403", description = "Access denied", content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+})
 @RestController
 @RequestMapping("/api/v1/projects")
 @RequiredArgsConstructor
@@ -45,8 +52,6 @@ public class ProjectController {
     @Operation(summary = "Create project")
     @ApiResponse(responseCode = "201", description = "Project created",
             headers = @Header(name = "Location", description = "URI of the created project"))
-    @ApiResponse(responseCode = "400", description = "Invalid request",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "Owner not found",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "409", description = "Project name already taken",
@@ -63,13 +68,10 @@ public class ProjectController {
     @GetMapping("/{id}")
     @Operation(summary = "Get project by id")
     @ApiResponse(responseCode = "200", description = "Project found")
-    @ApiResponse(responseCode = "400", description = "Malformed id",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "Project not found",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<ProjectResponse> getById(@PathVariable UUID id) {
-        ProjectResponse project = projectService.getById(id);
-        return ResponseEntity.ok(project);
+    public ProjectResponse getById(@PathVariable UUID id) {
+        return projectService.getById(id);
     }
 
     @GetMapping
@@ -79,8 +81,6 @@ public class ProjectController {
     @ApiResponse(responseCode = "200", description = "Page of projects",
             headers = @Header(name = Pagination.TOTAL_COUNT_HEADER, description = "Total number of projects",
                     schema = @Schema(type = "integer")))
-    @ApiResponse(responseCode = "400", description = "Invalid pagination parameters",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<List<ProjectResponse>> findAll(
             @Parameter(description = "Zero-based page index")
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -94,15 +94,12 @@ public class ProjectController {
     @PutMapping("/{id}")
     @Operation(summary = "Update project name and description")
     @ApiResponse(responseCode = "200", description = "Project updated")
-    @ApiResponse(responseCode = "400", description = "Invalid request",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "Project not found",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "409", description = "Project name already taken",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<ProjectResponse> update(@PathVariable UUID id, @Valid @RequestBody UpdateProjectRequest request) {
-        ProjectResponse project = projectService.update(id, request);
-        return ResponseEntity.ok(project);
+    public ProjectResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateProjectRequest request) {
+        return projectService.update(id, request);
     }
 
     @DeleteMapping("/{id}")

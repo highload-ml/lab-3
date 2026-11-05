@@ -1,15 +1,18 @@
 package ru.itmo.highload_ml.tracking.service;
+
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import ru.itmo.highload_ml.tracking.security.Actor;
-import org.springframework.security.access.AccessDeniedException;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import ru.itmo.highload_ml.security.Actor;
 import ru.itmo.highload_ml.tracking.api.dto.*;
 import ru.itmo.highload_ml.tracking.exception.*;
 import ru.itmo.highload_ml.tracking.mapper.RunMapper;
@@ -58,16 +61,14 @@ public class RunService {
     public Mono<RunResponse> fail(UUID id, Actor actor) { return transition(id, RunStatus.FAILED, actor); }
 
     private Mono<RunResponse> transition(UUID id, RunStatus target, Actor actor) {
-        return requireWrite(id, actor).then(Mono.defer(() -> transactions.execute(status -> runs.findById(id)
-                .switchIfEmpty(Mono.error(new RunNotFoundException(id)))
-                .flatMap(run -> {
-                    RunStatus expected = target == RunStatus.RUNNING ? RunStatus.CREATED : RunStatus.RUNNING;
-                    if (run.getStatus() != expected) return Mono.error(new InvalidRunStateTransitionException(id, run.getStatus(), target));
-                    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-                    if (target == RunStatus.RUNNING) run.setStartedAt(now);
-                    else run.setFinishedAt(now.isBefore(run.getStartedAt()) ? run.getStartedAt() : now);
-                    run.setStatus(target);
-                    return runs.save(run).map(mapper::toResponse);
-                })).single()));
+        return requireWrite(id, actor).then(Mono.defer(() ->
+                transactions.execute(status -> updateState(id, target)).single()));
+    }
+
+    private Mono<RunResponse> updateState(UUID id, RunStatus target) {
+        return findRun(id).flatMap(run -> {
+            run.transitionTo(target, Instant.now().truncatedTo(ChronoUnit.MICROS));
+            return runs.save(run).map(mapper::toResponse);
+        });
     }
 }

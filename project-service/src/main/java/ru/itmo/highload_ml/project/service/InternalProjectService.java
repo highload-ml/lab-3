@@ -1,9 +1,12 @@
 package ru.itmo.highload_ml.project.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import ru.itmo.highload_ml.project.api.internal.InternalProjectController.ExperimentDetails;
 import ru.itmo.highload_ml.project.api.internal.InternalProjectController.MembershipDetails;
 import ru.itmo.highload_ml.project.api.internal.InternalProjectController.ProjectDetails;
@@ -12,8 +15,6 @@ import ru.itmo.highload_ml.project.exception.NotProjectMemberException;
 import ru.itmo.highload_ml.project.model.ProjectMembershipId;
 import ru.itmo.highload_ml.project.repository.ExperimentRepository;
 import ru.itmo.highload_ml.project.repository.ProjectMembershipRepository;
-
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,7 +26,6 @@ public class InternalProjectService {
 
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public ProjectDetails project(UUID projectId) {
-        projectAccess.requireExists(projectId);
         return new ProjectDetails(projectId);
     }
 
@@ -39,7 +39,6 @@ public class InternalProjectService {
 
     @PreAuthorize("@projectAccessService.membershipAllowed(#projectId, #userId)")
     public MembershipDetails membership(UUID projectId, UUID userId) {
-        projectAccess.requireExists(projectId);
         var membership = memberships.findById(new ProjectMembershipId(projectId, userId))
                 .orElseThrow(() -> new NotProjectMemberException(projectId, userId));
         return new MembershipDetails(projectId, userId, membership.getRole());

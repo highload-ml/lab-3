@@ -41,4 +41,11 @@ class FeignProjectAccessTest {
             assertThat(failure.getMessage()).doesNotContain("secret");
         }).verify();
     }
+    @Test void readingUsesTheExperimentEndpointsExistingAccessCheck() {
+        when(client.experiment(experiment, ACTOR.getAuthorization()))
+                .thenReturn(new ProjectClient.ExperimentDetails(experiment, project, true));
+        StepVerifier.create(new FeignProjectAccess(client).requireExperiment(experiment, "READ", false, ACTOR)).verifyComplete();
+        verify(client).experiment(experiment, ACTOR.getAuthorization());
+        verifyNoMoreInteractions(client);
+    }
 }

@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import ru.itmo.highload_ml.TestTokens;
 import ru.itmo.highload_ml.project.api.internal.InternalProjectController;
@@ -35,7 +34,6 @@ class SecurityHttpTest {
     @MockitoBean ProjectRepository projects;
     @MockitoBean ProjectMembershipRepository memberships;
     @MockitoBean ExperimentRepository experiments;
-    @MockitoBean TransactionOperations transactions;
     final UUID id = UUID.randomUUID();
     final UUID project = UUID.randomUUID();
     User user;
