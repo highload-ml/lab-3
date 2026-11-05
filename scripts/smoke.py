@@ -11,11 +11,12 @@ from urllib.error import HTTPError, URLError
 install_opener(build_opener(ProxyHandler({})))
 
 GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8080")
-CONFIG = os.getenv("CONFIG_SERVER_URL", "http://localhost:8888")
-EUREKA = os.getenv("EUREKA_URL", "http://localhost:8761")
+TOKEN = None
 
 def request(base, path, method="GET", body=None, expected=200):
     headers = {"Accept": "application/json"}
+    if TOKEN:
+        headers["Authorization"] = "Bearer " + TOKEN
     data = None
     if body is not None:
         data = json.dumps(body).encode()
@@ -29,32 +30,36 @@ def request(base, path, method="GET", body=None, expected=200):
         assert response.code == expected, (path, response.code, payload.decode())
         return (json.loads(payload) if payload else None), response.headers
 
-# Do not mistake process health for discovery readiness.
+# Infrastructure ports are deliberately not published. Wait for an actual routed login.
 for attempt in range(60):
     try:
-        apps, _ = request(EUREKA, "/eureka/apps")
-        names = {item["name"] for item in apps["applications"]["application"]}
-        assert {"PROJECT-SERVICE", "TRACKING-SERVICE", "REGISTRY-SERVICE", "API-GATEWAY"} <= names
-        request(GATEWAY, "/api/v1/projects")
+        result, _ = request(GATEWAY, "/api/v1/auth/login", "POST", {
+            "nickname": os.environ["BOOTSTRAP_NICKNAME"], "password": os.environ["BOOTSTRAP_PASSWORD"]})
+        TOKEN = result["accessToken"]
         break
-    except (AssertionError, URLError, KeyError):
+    except (AssertionError, URLError):
         if attempt == 59:
             raise
         time.sleep(2)
 
-for name in ("project-service", "tracking-service", "registry-service", "api-gateway"):
-    data, _ = request(CONFIG, "/" + name + "/default")
-    assert data["name"] == name and data["propertySources"]
 for name in ("project", "tracking", "registry"):
     spec, _ = request(GATEWAY, "/v3/api-docs/" + name)
     assert "openapi" in spec
-request(GATEWAY, "/internal/projects/" + str(uuid.uuid4()), expected=404)
+request(GATEWAY, "/internal/projects/" + str(uuid.uuid4()), expected=403)
 
 suffix = uuid.uuid4().hex[:12]
 user, _ = request(GATEWAY, "/api/v1/users", "POST",
                   {"nickname": "smoke_" + suffix, "password": "smoke-password-123", "role": "ML_ENGINEER"}, 201)
+supervisor_token = TOKEN
+login, _ = request(GATEWAY, "/api/v1/auth/login", "POST",
+                   {"nickname": "smoke_" + suffix, "password": "smoke-password-123"})
+TOKEN = login["accessToken"]
+request(GATEWAY, "/api/v1/users", "POST",
+        {"nickname": "forbidden_" + suffix, "password": "smoke-password-123", "role": "SUPERVISOR"}, 403)
+profile, _ = request(GATEWAY, "/api/v1/auth/me")
+assert profile["id"] == user["id"] and "passwordHash" not in profile and "password" not in profile
 project, _ = request(GATEWAY, "/api/v1/projects", "POST",
-                     {"name": "smoke-" + suffix, "ownerId": user["id"]}, 201)
+                     {"name": "smoke-" + suffix}, 201)
 path = "/api/v1/projects/" + project["id"] + "/experiments"
 experiment, headers = request(GATEWAY, path, "POST", {"name": "baseline"}, 201)
 assert headers["Location"].startswith(GATEWAY + path + "/"), headers["Location"]
@@ -65,4 +70,6 @@ request(GATEWAY, path + "/" + experiment["id"], expected=404)
 rows, headers = request(GATEWAY, path)
 assert rows == [] and headers["X-Total-Count"] == "0"
 request(GATEWAY, "/api/v1/projects/" + project["id"] + "/members/" + user["id"], "DELETE", expected=422)
-print("Developer 1 smoke checks passed; tracking/registry business APIs belong to B1–B5.")
+TOKEN = None
+request(GATEWAY, "/api/v1/projects", expected=401)
+print("Developer 1 security smoke checks passed.")
