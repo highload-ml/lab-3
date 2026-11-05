@@ -23,3 +23,9 @@ eureka:
 app:
   pagination:
     max-page-size: 50
+
+security:
+  jwt:
+    issuer: highload-ml
+    public-key: classpath:keys/test-public.pem
+    private-key: classpath:keys/test-private.pem
