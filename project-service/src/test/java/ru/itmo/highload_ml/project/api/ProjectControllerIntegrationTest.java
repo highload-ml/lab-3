@@ -50,7 +50,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     @Test
     void createReturns201WithLocation() throws Exception {
         User owner = createOwner();
-        String location = mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson("fraud", "Fraud models", owner.getId())))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", matchesPattern(".*/api/v1/projects/[0-9a-f-]{36}$")))
@@ -72,7 +72,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
         createProject("fraud");
         User owner = createOwner();
 
-        mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson("fraud", null, owner.getId())))
                 .andExpect(status().isConflict());
         assertThat(membershipRepository.existsByIdUserId(owner.getId())).isFalse();
@@ -81,7 +81,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     @Test
     void createWithBlankNameReturns400() throws Exception {
         User owner = createOwner();
-        mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson(" ", null, owner.getId())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.validationErrors.name").exists());
@@ -90,7 +90,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     @Test
     void createWithTooLongDescriptionReturns400() throws Exception {
         User owner = createOwner();
-        mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson("fraud", "x".repeat(1001), owner.getId())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.validationErrors.description").exists());
@@ -99,7 +99,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     @Test
     void createWithoutOwnerIdUsesPrincipal() throws Exception {
         createOwner();
-        mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(projectJson("fraud", null)))
                 .andExpect(status().isCreated());
         assertThat(projectRepository.count()).isEqualTo(1);
@@ -107,7 +107,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void createWithUnknownOwnerReturns404WithoutProject() throws Exception {
-        mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson("fraud", null, UUID.randomUUID())))
                 .andExpect(status().isNotFound());
         assertThat(projectRepository.count()).isZero();
@@ -115,7 +115,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     @Test
     void getUnknownProjectReturns404() throws Exception {
-        mockMvc.perform(get(PROJECTS + "/" + UUID.randomUUID()))
+        perform(mockMvc, get(PROJECTS + "/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound());
     }
 
@@ -125,7 +125,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
             createProject("p" + i);
         }
 
-        mockMvc.perform(get(PROJECTS).param("page", "1").param("size", "2"))
+        perform(mockMvc, get(PROJECTS).param("page", "1").param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "3"))
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -138,7 +138,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
             projectRepository.save(new Project("p" + i, null));
         }
 
-        mockMvc.perform(get(PROJECTS).param("size", "100"))
+        perform(mockMvc, get(PROJECTS).param("size", "100"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "51"))
                 .andExpect(jsonPath("$", hasSize(50)));
@@ -148,7 +148,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     void updateChangesProject() throws Exception {
         String location = createProject("fraud");
 
-        mockMvc.perform(put(location).contentType(MediaType.APPLICATION_JSON).content(projectJson("fraud-v2", "new")))
+        perform(mockMvc, put(location).contentType(MediaType.APPLICATION_JSON).content(projectJson("fraud-v2", "new")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("fraud-v2"))
                 .andExpect(jsonPath("$.description").value("new"));
@@ -159,7 +159,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
         createProject("fraud");
         String other = createProject("churn");
 
-        mockMvc.perform(put(other).contentType(MediaType.APPLICATION_JSON).content(projectJson("fraud", null)))
+        perform(mockMvc, put(other).contentType(MediaType.APPLICATION_JSON).content(projectJson("fraud", null)))
                 .andExpect(status().isConflict());
     }
 
@@ -169,17 +169,17 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
         User alice = userRepository.save(new User("alice", "hash", UserRole.ML_ENGINEER));
         membershipRepository.save(new ProjectMembership(project, alice, ProjectRole.OWNER));
 
-        mockMvc.perform(delete(PROJECTS + "/" + project.getId())).andExpect(status().isNoContent());
+        perform(mockMvc, delete(PROJECTS + "/" + project.getId())).andExpect(status().isNoContent());
 
         assertThat(projectRepository.existsById(project.getId())).isFalse();
         assertThat(membershipRepository.count()).isZero();
         assertThat(userRepository.existsById(alice.getId())).isTrue();
-        mockMvc.perform(delete(PROJECTS + "/" + project.getId())).andExpect(status().isNotFound());
+        perform(mockMvc, delete(PROJECTS + "/" + project.getId())).andExpect(status().isNotFound());
     }
 
     private String createProject(String name) throws Exception {
         User owner = createOwner();
-        String location = mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
+        String location = perform(mockMvc, post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(createProjectJson(name, null, owner.getId())))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getHeader("Location");
@@ -189,6 +189,7 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
 
     private User createOwner() {
         User owner = userRepository.save(new User("owner-" + UUID.randomUUID(), "hash", UserRole.ML_ENGINEER));
+        actorId = owner.getId();
         var authentication = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(owner.getId().toString(), "unused",
                 java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPERVISOR")));
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);

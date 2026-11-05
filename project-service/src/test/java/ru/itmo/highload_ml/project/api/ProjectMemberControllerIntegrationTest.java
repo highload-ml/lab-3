@@ -61,7 +61,7 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
                 .andExpect(jsonPath("$.role").value("OWNER"))
                 .andExpect(jsonPath("$.joinedAt").exists());
 
-        mockMvc.perform(get(members + "/" + alice.getId()))
+        perform(mockMvc, get(members + "/" + alice.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("OWNER"));
     }
@@ -75,14 +75,14 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
 
     @Test
     void addingUnknownUserReturns404() throws Exception {
-        mockMvc.perform(post(members).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(members).contentType(MediaType.APPLICATION_JSON)
                         .content(memberJson(UUID.randomUUID(), "VIEWER")))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void addingToUnknownProjectReturns404() throws Exception {
-        mockMvc.perform(post("/api/v1/projects/" + UUID.randomUUID() + "/members")
+        perform(mockMvc, post("/api/v1/projects/" + UUID.randomUUID() + "/members")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(memberJson(alice.getId(), "VIEWER")))
                 .andExpect(status().isNotFound());
@@ -90,7 +90,7 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
 
     @Test
     void addingWithoutRoleReturns400() throws Exception {
-        mockMvc.perform(post(members).contentType(MediaType.APPLICATION_JSON)
+        perform(mockMvc, post(members).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"userId": "%s"}
                                 """.formatted(alice.getId())))
@@ -103,7 +103,7 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
         addMember(alice, "OWNER").andExpect(status().isCreated());
         addMember(bob, "VIEWER").andExpect(status().isCreated());
 
-        mockMvc.perform(get(members).param("size", "1"))
+        perform(mockMvc, get(members).param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Total-Count", "2"))
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -112,13 +112,13 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
 
     @Test
     void listOfUnknownProjectReturns404() throws Exception {
-        mockMvc.perform(get("/api/v1/projects/" + UUID.randomUUID() + "/members"))
+        perform(mockMvc, get("/api/v1/projects/" + UUID.randomUUID() + "/members"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void getNonMemberReturns404() throws Exception {
-        mockMvc.perform(get(members + "/" + bob.getId()))
+        perform(mockMvc, get(members + "/" + bob.getId()))
                 .andExpect(status().isNotFound());
     }
 
@@ -146,8 +146,8 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
         addMember(alice, "OWNER").andExpect(status().isCreated());
         addMember(bob, "OWNER").andExpect(status().isCreated());
 
-        mockMvc.perform(delete(members + "/" + bob.getId())).andExpect(status().isNoContent());
-        mockMvc.perform(delete(members + "/" + alice.getId())).andExpect(status().isUnprocessableContent());
+        perform(mockMvc, delete(members + "/" + bob.getId())).andExpect(status().isNoContent());
+        perform(mockMvc, delete(members + "/" + alice.getId())).andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -155,25 +155,25 @@ class ProjectMemberControllerIntegrationTest extends ProjectModuleIntegrationTes
         addMember(alice, "OWNER").andExpect(status().isCreated());
         addMember(bob, "VIEWER").andExpect(status().isCreated());
 
-        mockMvc.perform(delete(members + "/" + bob.getId())).andExpect(status().isNoContent());
-        mockMvc.perform(get(members + "/" + bob.getId())).andExpect(status().isNotFound());
-        mockMvc.perform(delete(members + "/" + bob.getId())).andExpect(status().isNotFound());
+        perform(mockMvc, delete(members + "/" + bob.getId())).andExpect(status().isNoContent());
+        perform(mockMvc, get(members + "/" + bob.getId())).andExpect(status().isNotFound());
+        perform(mockMvc, delete(members + "/" + bob.getId())).andExpect(status().isNotFound());
     }
 
     @Test
     void deletingUserWhoIsMemberReturns409() throws Exception {
         addMember(alice, "OWNER").andExpect(status().isCreated());
 
-        mockMvc.perform(delete("/api/v1/users/" + alice.getId())).andExpect(status().isConflict());
+        perform(mockMvc, delete("/api/v1/users/" + alice.getId())).andExpect(status().isConflict());
     }
 
     private ResultActions addMember(User user, String role) throws Exception {
-        return mockMvc.perform(post(members).contentType(MediaType.APPLICATION_JSON)
+        return perform(mockMvc, post(members).contentType(MediaType.APPLICATION_JSON)
                 .content(memberJson(user.getId(), role)));
     }
 
     private ResultActions changeRole(User user, String role) throws Exception {
-        return mockMvc.perform(put(members + "/" + user.getId()).contentType(MediaType.APPLICATION_JSON)
+        return perform(mockMvc, put(members + "/" + user.getId()).contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"role": "%s"}
                         """.formatted(role)));

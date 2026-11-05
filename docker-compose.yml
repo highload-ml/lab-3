@@ -45,6 +45,7 @@ services:
       start_period: 30s
 
   project-service:
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     build:
       context: .
       args:
@@ -182,7 +183,6 @@ services:
       SPRING_PROFILES_ACTIVE: ${ACCOUNT_INIT_PROFILE:-bootstrap}
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
       SPRING_CLOUD_CONFIG_ENABLED: "false"
-      SPRING_CONFIG_IMPORT: ""
       EUREKA_CLIENT_ENABLED: "false"
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/project
       SPRING_DATASOURCE_USERNAME: project

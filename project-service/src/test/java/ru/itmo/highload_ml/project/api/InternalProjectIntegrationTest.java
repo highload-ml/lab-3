@@ -21,15 +21,15 @@ class InternalProjectIntegrationTest extends ProjectModuleIntegrationTest {
     @Test void deletionHidesPublicDataButRetainsHistoricalInternalLookup() throws Exception {
         var project = projects.saveAndFlush(new Project("history", null));
         var experiment = experiments.create(project.getId(), new CreateExperimentRequest("baseline", null));
-        mvc.perform(get("/internal/experiments/{id}", experiment.id())).andExpect(status().isOk())
+        perform(mvc, get("/internal/experiments/{id}", experiment.id())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
         experiments.delete(project.getId(), experiment.id());
-        mvc.perform(get("/internal/experiments/{id}", experiment.id())).andExpect(status().isOk())
+        perform(mvc, get("/internal/experiments/{id}", experiment.id())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectId").value(project.getId().toString()))
                 .andExpect(jsonPath("$.active").value(false));
-        mvc.perform(get("/api/v1/projects/{p}/experiments/{e}", project.getId(), experiment.id()))
+        perform(mvc, get("/api/v1/projects/{p}/experiments/{e}", project.getId(), experiment.id()))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/projects/{p}/experiments", project.getId()))
+        perform(mvc, get("/api/v1/projects/{p}/experiments", project.getId()))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"))
                 .andExpect(content().json("[]"));
     }
