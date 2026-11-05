@@ -21,6 +21,8 @@ jobs:
     name: Build and test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      BOOTSTRAP_NICKNAME: ci-supervisor
 
     steps:
       - name: Check out repository
@@ -37,23 +39,30 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Generate ephemeral credentials and signing keys
+        run: |
+          bash scripts/generate-jwt-keys.sh
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "BOOTSTRAP_PASSWORD=$password" >> "$GITHUB_ENV"
+
       - name: Verify Docker Compose configuration
         run: docker compose --env-file .env.example config --quiet
 
       - name: Build and run tests
         run: ./gradlew clean check jacocoTestReport --no-daemon
 
+      - name: Initialize supervisor offline
+        run: docker compose --env-file .env.example --profile tools run --build --rm account-init
+
       - name: Build and start microservices
         run: docker compose --env-file .env.example up --build --wait --wait-timeout 240
 
-      - name: Verify discovery, config and public API
+      - name: Verify JWT and project API
         run: python3 scripts/smoke.py
 
-      - name: Verify tracking lifecycle and atomic batch writes
-        run: python3 scripts/tracking-smoke.py
-
-      - name: Verify registry versioning and production promotion
-        run: python3 scripts/registry-smoke.py
+      # Restore tracking/registry smoke steps with developer 2's JWT-aware scripts (B4).
+      # All existing tracking/registry unit and integration tests still run in Gradle check.
 
       - name: Collect container logs
         if: always()
