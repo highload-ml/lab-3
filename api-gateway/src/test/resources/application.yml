@@ -9,3 +9,8 @@ spring:
 eureka:
   client:
     enabled: false
+
+security:
+  jwt:
+    issuer: highload-ml
+    public-key: classpath:keys/test-public.pem
