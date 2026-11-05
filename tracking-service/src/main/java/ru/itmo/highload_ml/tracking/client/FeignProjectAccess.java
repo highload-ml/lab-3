@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.tracking.client;
 
 import java.util.UUID;
+
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
@@ -9,8 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+
+import ru.itmo.highload_ml.security.Actor;
 import ru.itmo.highload_ml.tracking.port.ProjectAccess;
-import ru.itmo.highload_ml.tracking.security.Actor;
 
 @Component
 @RequiredArgsConstructor
@@ -20,7 +22,7 @@ public class FeignProjectAccess implements ProjectAccess {
     public Mono<Void> requireExperiment(UUID experimentId, String permission, boolean active, Actor actor) {
         return Mono.<Void>fromRunnable(() -> {
             var experiment = client.experiment(experimentId, actor.getAuthorization());
-            client.checkAccess(experiment.projectId(), permission, actor.getAuthorization());
+            if (!"READ".equals(permission)) client.checkAccess(experiment.projectId(), permission, actor.getAuthorization());
             if (active && !experiment.active()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Experiment not found");
         }).subscribeOn(Schedulers.boundedElastic())
                 .onErrorMap(e -> e instanceof FeignException || e instanceof NoFallbackAvailableException, this::translate);

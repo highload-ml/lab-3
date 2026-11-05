@@ -3,16 +3,19 @@ package ru.itmo.highload_ml.project.service;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
+
 import ru.itmo.highload_ml.project.repository.UserRepository;
 
 @Service
-@org.springframework.context.annotation.Profile("!bootstrap & !recover-supervisor")
+@Profile("!bootstrap & !recover-supervisor")
 public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwords;

@@ -1,15 +1,17 @@
 package ru.itmo.highload_ml.project.service;
-import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.UUID;
+
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionOperations;
+
 import ru.itmo.highload_ml.project.api.dto.CreateUserRequest;
 import ru.itmo.highload_ml.project.api.dto.UpdateUserRequest;
 import ru.itmo.highload_ml.project.api.dto.UserResponse;
@@ -20,8 +22,7 @@ import ru.itmo.highload_ml.project.mapper.UserMapper;
 import ru.itmo.highload_ml.project.model.User;
 import ru.itmo.highload_ml.project.repository.ProjectMembershipRepository;
 import ru.itmo.highload_ml.project.repository.UserRepository;
-
-import java.util.UUID;
+import ru.itmo.highload_ml.shared.security.PasswordValidator;
 
 @Service
 @Transactional(readOnly = true)
@@ -31,23 +32,19 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final UserMapper userMapper;
-    private final TransactionOperations transactionOperations;
     private final ProjectMembershipRepository membershipRepository;
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @PreAuthorize("hasRole('SUPERVISOR')")
     public UserResponse create(CreateUserRequest request) {
 
-        return transactionOperations.execute(status -> {
-            requireNicknameFree(request.nickname());
-            try {
-
-                return userMapper.toResponse(
-                        userRepository.saveAndFlush(new User(request.nickname(), passwordEncoder.encode(request.password()), request.role())));
-            } catch (DataIntegrityViolationException e) {
-                throw new NicknameAlreadyTakenException(request.nickname());
-            }
-        });
+        requireNicknameFree(request.nickname());
+        try {
+            var user = new User(request.nickname(), passwordEncoder.encode(request.password()), request.role());
+            return userMapper.toResponse(userRepository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException e) {
+            throw new NicknameAlreadyTakenException(request.nickname());
+        }
     }
 
     @PreAuthorize("hasRole('SUPERVISOR') or #id == @currentUser.id()")
@@ -90,7 +87,7 @@ public class UserService {
     @Transactional
     @PreAuthorize("hasRole('SUPERVISOR')")
     public void resetPassword(UUID id, String password) {
-        if (!ru.itmo.highload_ml.shared.security.PasswordValidator.valid(password))
+        if (!PasswordValidator.valid(password))
             throw new IllegalArgumentException("Invalid password length");
         findUser(id).resetPassword(passwordEncoder.encode(password));
     }

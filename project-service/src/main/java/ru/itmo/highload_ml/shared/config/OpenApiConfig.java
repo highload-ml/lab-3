@@ -1,7 +1,10 @@
 package ru.itmo.highload_ml.shared.config;
 
+import java.util.List;
+
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -21,10 +24,10 @@ public class OpenApiConfig {
                         .description("REST API for projects, experiment tracking and model registry"));
     }
     @Bean
-    public org.springdoc.core.customizers.OpenApiCustomizer publicLoginOperation() {
+    public OpenApiCustomizer publicLoginOperation() {
         return api -> {
             var path = api.getPaths().get("/api/v1/auth/login");
-            if (path != null && path.getPost() != null) path.getPost().setSecurity(java.util.List.of());
+            if (path != null && path.getPost() != null) path.getPost().setSecurity(List.of());
         };
     }
 }

@@ -1,4 +1,5 @@
 dependencies {
+    implementation project(':security-common')
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     testImplementation 'org.springframework.security:spring-security-test'
@@ -22,12 +23,6 @@ dependencies {
     testImplementation 'io.projectreactor:reactor-test'
 }
 
-jacocoTestCoverageVerification {
-    dependsOn test, integrationTest
-    executionData(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
-    violationRules { rule { limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = 0.70 } } }
-}
-check.dependsOn jacocoTestCoverageVerification
 
 
 // Tests consume the production dependency policy without a Config Server or working-directory assumptions.

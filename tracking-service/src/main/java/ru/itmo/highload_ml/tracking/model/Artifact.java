@@ -1,9 +1,12 @@
 package ru.itmo.highload_ml.tracking.model;
-import java.util.UUID;
+
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
 import lombok.Getter;
-import lombok.Setter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -23,6 +26,6 @@ public class Artifact {
 
     public Artifact(UUID runId, String name, ArtifactType type, String path, long sizeBytes) {
         this.runId = runId; this.name = name; this.type = type; this.path = path; this.sizeBytes = sizeBytes;
-        this.createdAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 }
