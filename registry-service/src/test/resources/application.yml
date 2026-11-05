@@ -28,3 +28,8 @@ app:
     max-page-size: 50
 springdoc:
   paths-to-match: /api/v1/**
+
+security:
+  jwt:
+    issuer: highload-ml
+    public-key: classpath:keys/test-public.pem

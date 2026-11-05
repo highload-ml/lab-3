@@ -1,15 +1,20 @@
 package ru.itmo.highload_ml.project.api.internal;
 
+import java.util.UUID;
+
 import io.swagger.v3.oas.annotations.Hidden;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import ru.itmo.highload_ml.project.service.InternalProjectService;
-import ru.itmo.highload_ml.project.model.ProjectRole;
 
-import java.util.UUID;
+import ru.itmo.highload_ml.project.model.ProjectRole;
+import ru.itmo.highload_ml.project.service.InternalProjectService;
+import ru.itmo.highload_ml.project.service.ProjectAccessService;
 
 @Hidden
 @RestController
@@ -34,9 +39,9 @@ public class InternalProjectController {
     }
 
     @GetMapping("/projects/{projectId}/access")
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void access(@PathVariable UUID projectId,
-            @org.springframework.web.bind.annotation.RequestParam ru.itmo.highload_ml.project.service.ProjectAccessService.Permission permission) {
+            @RequestParam ProjectAccessService.Permission permission) {
         service.checkAccess(projectId, permission);
     }
 

@@ -1,11 +1,14 @@
 package ru.itmo.highload_ml.project.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import ru.itmo.highload_ml.project.api.dto.CreateExperimentRequest;
 import ru.itmo.highload_ml.project.api.dto.ExperimentResponse;
 import ru.itmo.highload_ml.project.exception.ExperimentNameAlreadyTakenException;
@@ -19,8 +22,6 @@ import ru.itmo.highload_ml.project.model.Tag;
 import ru.itmo.highload_ml.project.repository.ExperimentRepository;
 import ru.itmo.highload_ml.project.repository.ProjectRepository;
 import ru.itmo.highload_ml.project.repository.TagRepository;
-
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -44,14 +45,12 @@ public class ExperimentService {
 
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public ExperimentResponse getById(UUID projectId, UUID experimentId) {
-        requireProject(projectId);
         return mapper.toResponse(experimentRepository.findWithTagsByIdAndProject_IdAndActiveTrue(experimentId, projectId)
                 .orElseThrow(() -> new ExperimentNotFoundException(experimentId)));
     }
 
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public Page<ExperimentResponse> findAll(UUID projectId, UUID tagId, Pageable pageable) {
-        requireProject(projectId);
         Page<Experiment> page = tagId == null
                 ? experimentRepository.findByProject_IdAndActiveTrue(projectId, pageable)
                 : experimentRepository.findByProject_IdAndActiveTrueAndTags_Id(projectId, tagId, pageable);
@@ -62,7 +61,6 @@ public class ExperimentService {
     @Transactional
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse update(UUID projectId, UUID experimentId, CreateExperimentRequest request) {
-        findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
         if (!experiment.getName().equals(request.name())) {
             requireNameFree(projectId, request.name());
@@ -76,7 +74,6 @@ public class ExperimentService {
     @Transactional
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse addTag(UUID projectId, UUID experimentId, UUID tagId) {
-        findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
         Tag tag = requireTag(tagId);
         experiment.addTag(tag);
@@ -87,7 +84,6 @@ public class ExperimentService {
     @Transactional
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public ExperimentResponse removeTag(UUID projectId, UUID experimentId, UUID tagId) {
-        findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
         Tag tag = requireTag(tagId);
         experiment.removeTag(tag);
@@ -98,16 +94,9 @@ public class ExperimentService {
     @Transactional
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'WRITE')")
     public void delete(UUID projectId, UUID experimentId) {
-        findProject(projectId);
         Experiment experiment = findExperiment(projectId, experimentId);
         experiment.deactivate();
         experimentRepository.flush();
-    }
-
-    private void requireProject(UUID projectId) {
-        if (!projectRepository.existsById(projectId)) {
-            throw new ProjectNotFoundException(projectId);
-        }
     }
 
     private Project findProject(UUID projectId) {

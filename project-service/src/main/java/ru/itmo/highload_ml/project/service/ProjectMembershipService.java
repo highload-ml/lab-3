@@ -63,9 +63,6 @@ public class ProjectMembershipService {
 
     @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public Page<MemberResponse> findMembers(UUID projectId, Pageable pageable) {
-        if (!projectRepository.existsById(projectId)) {
-            throw new ProjectNotFoundException(projectId);
-        }
         return membershipRepository.findByIdProjectId(projectId, pageable).map(projectMapper::toMemberResponse);
     }
 
@@ -91,9 +88,6 @@ public class ProjectMembershipService {
     }
 
     private ProjectMembership findMembership(UUID projectId, UUID userId) {
-        if (!projectRepository.existsById(projectId)) {
-            throw new ProjectNotFoundException(projectId);
-        }
         return membershipRepository.findWithUserById(new ProjectMembershipId(projectId, userId))
                 .orElseThrow(() -> new MembershipNotFoundException(projectId, userId));
     }

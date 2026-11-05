@@ -42,8 +42,8 @@ public class ProjectAccessService {
         if (!allowed) throw new AccessDeniedException("Insufficient project permissions");
     }
     public boolean membershipAllowed(UUID projectId, UUID userId) {
-        require(projectId, Permission.READ);
-        if (!currentUser.supervisor() && !currentUser.id().equals(userId)) require(projectId, Permission.MANAGE);
+        boolean ownMembership = currentUser.supervisor() || currentUser.id().equals(userId);
+        require(projectId, ownMembership ? Permission.READ : Permission.MANAGE);
         return true;
     }
 }

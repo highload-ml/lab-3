@@ -3,6 +3,7 @@ import java.time.Instant;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.util.UUID;
+import static ru.itmo.highload_ml.tracking.TestActor.ACTOR;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,10 @@ class RunServiceTest extends ServiceTestSupport {
     RunService service;
     UUID id = UUID.randomUUID();
     UUID experimentId = UUID.randomUUID();
-    @BeforeEach void setup() { service = new RunService(runs, new RunMapper(), projects, transactions); }
+    @BeforeEach void setup() {
+        service = new RunService(runs, new RunMapper(), projects, transactions);
+        lenient().when(projects.requireExperiment(any(), any(), anyBoolean(), any())).thenReturn(Mono.empty());
+    }
     static Stream<Arguments> transitions() {
         return Stream.of(RunStatus.values()).flatMap(from -> Stream.of(RunStatus.RUNNING, RunStatus.COMPLETED, RunStatus.FAILED)
                 .map(to -> Arguments.of(from, to)));
@@ -45,7 +49,7 @@ class RunServiceTest extends ServiceTestSupport {
         boolean valid = (from == RunStatus.CREATED && to == RunStatus.RUNNING)
                 || (from == RunStatus.RUNNING && to != RunStatus.RUNNING);
         if (valid) when(runs.save(run)).thenReturn(Mono.just(run));
-        Mono<?> operation = to == RunStatus.RUNNING ? service.start(id) : to == RunStatus.COMPLETED ? service.complete(id) : service.fail(id);
+        Mono<?> operation = to == RunStatus.RUNNING ? service.start(id, ACTOR) : to == RunStatus.COMPLETED ? service.complete(id, ACTOR) : service.fail(id, ACTOR);
         if (valid) {
             StepVerifier.create(operation).expectNextCount(1).verifyComplete();
             assertThat(run.getStatus()).isEqualTo(to);
@@ -54,38 +58,38 @@ class RunServiceTest extends ServiceTestSupport {
     }
     @Test void rejectsUnknownRun() {
         when(runs.findById(id)).thenReturn(Mono.empty());
-        StepVerifier.create(service.getById(id)).expectError(RunNotFoundException.class).verify();
+        StepVerifier.create(service.getById(id, ACTOR)).expectError(RunNotFoundException.class).verify();
     }
     @Test void rejectsUnknownRunOnTransition() {
         when(runs.findById(id)).thenReturn(Mono.empty());
-        StepVerifier.create(service.start(id)).expectError(RunNotFoundException.class).verify();
+        StepVerifier.create(service.start(id, ACTOR)).expectError(RunNotFoundException.class).verify();
     }
     @Test void remoteFailureDoesNotWrite() {
         UUID author = UUID.randomUUID();
-        when(projects.requireAuthor(experimentId, author)).thenReturn(Mono.error(new IllegalStateException("unavailable")));
-        StepVerifier.create(service.create(experimentId, new CreateRunRequest(author, "run"))).expectError().verify();
+        when(projects.requireExperiment(experimentId, "WRITE", true, ACTOR)).thenReturn(Mono.error(new IllegalStateException("unavailable")));
+        StepVerifier.create(service.create(experimentId, new CreateRunRequest("run"), ACTOR)).expectError().verify();
         verifyNoInteractions(runs);
     }
     @Test void createsOnlyAfterMembershipCheck() {
         UUID author = UUID.randomUUID();
-        when(projects.requireAuthor(experimentId, author)).thenReturn(Mono.empty());
+        when(projects.requireExperiment(experimentId, "WRITE", true, ACTOR)).thenReturn(Mono.empty());
         when(runs.save(any())).thenAnswer(call -> { Run run = call.getArgument(0); run.setId(id); return Mono.just(run); });
-        StepVerifier.create(service.create(experimentId, new CreateRunRequest(author, "run")))
+        StepVerifier.create(service.create(experimentId, new CreateRunRequest("run"), ACTOR))
                 .assertNext(run -> { assertThat(run.id()).isEqualTo(id); assertThat(run.status()).isEqualTo(RunStatus.CREATED); }).verifyComplete();
     }
     @Test void scrollingReturnsPageAndOneLookaheadRow() {
         var page = PageRequest.of(1, 2, Sort.by("createdAt", "id").descending());
         Run run = new Run(experimentId, UUID.randomUUID(), "run"); run.setId(id);
-        when(projects.requireActiveExperiment(experimentId)).thenReturn(Mono.empty());
+        when(projects.requireExperiment(experimentId, "READ", false, ACTOR)).thenReturn(Mono.empty());
         when(runs.findByExperimentId(experimentId, page)).thenReturn(Flux.just(run, run));
         when(runs.findByExperimentId(experimentId, page.next())).thenReturn(Flux.just(run, run));
-        StepVerifier.create(service.findAll(experimentId, page)).expectNextCount(3).verifyComplete();
+        StepVerifier.create(service.findAll(experimentId, page, ACTOR)).expectNextCount(3).verifyComplete();
     }
     @Test void emptyPageReturnsNoRows() {
         var page = PageRequest.of(0, 3, Sort.by("createdAt", "id").descending());
-        when(projects.requireActiveExperiment(experimentId)).thenReturn(Mono.empty());
+        when(projects.requireExperiment(experimentId, "READ", false, ACTOR)).thenReturn(Mono.empty());
         when(runs.findByExperimentId(experimentId, page)).thenReturn(Flux.empty());
         when(runs.findByExperimentId(experimentId, page.next())).thenReturn(Flux.empty());
-        StepVerifier.create(service.findAll(experimentId, page)).verifyComplete();
+        StepVerifier.create(service.findAll(experimentId, page, ACTOR)).verifyComplete();
     }
 }

@@ -10,15 +10,15 @@ import java.net.http.HttpResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.cloud.config.server.native.search-locations=file:../config/")
+        properties = "spring.cloud.config.server.native.search-locations=file:../config-repo/,file:../config-repo/{application}/")
 class ConfigServerTest {
     @LocalServerPort int port;
     @Test void servesSeparateApplicationConfigurationsFromNativeRepository() throws Exception {
         try (var client = HttpClient.newHttpClient()) {
             for (String name : new String[]{"project-service", "tracking-service", "registry-service", "api-gateway"}) {
-                var response = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/" + name + "/default")).build(), HttpResponse.BodyHandlers.ofString());
+                var response = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/" + name + "/dev")).build(), HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
-                assertThat(response.body()).contains("\"name\":\"" + name + "\"").contains(name + ".yml").contains("eureka.client.service-url.defaultZone");
+                assertThat(response.body()).contains("\"name\":\"" + name + "\"").contains(name + "/application-dev.yml").contains("eureka.client.service-url.defaultZone");
                 if (name.equals("tracking-service")) {
                     assertThat(response.body()).contains("spring.r2dbc.url").doesNotContain("spring.datasource.url");
                 }

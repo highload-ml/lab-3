@@ -2,7 +2,7 @@ spring:
   application:
     name: api-gateway
   config:
-    import: file:../config/api-gateway.yml
+    import: file:../config-repo/api-gateway/application-dev.yml
   cloud:
     config:
       enabled: false

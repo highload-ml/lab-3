@@ -1,3 +1,14 @@
+## Авторизация ЛР3
+
+Все бизнес- и internal endpoints требуют `Authorization: Bearer <JWT>`. Сервис проверяет
+RS256, issuer, audience и срок независимо от Gateway. Swagger поддерживает bearerAuth.
+Отсутствующий/неверный JWT даёт 401; недостаточные права — 403; недоступная проверка — 503.
+JWT передаётся в Feign явно, без ThreadLocal. Проверки выполняются перед транзакцией записи.
+
+Автор run берётся из JWT; CreateRunRequest содержит только name. Создание и изменение
+требуют ML_ENGINEER + OWNER/EDITOR; изменение дополнительно требует авторства.
+Чтение разрешено участнику проекта, включая историю удалённых экспериментов.
+
 # Tracking service — B1–B2
 
 WebFlux + Spring Data R2DBC, PostgreSQL and Liquibase. Entities use Lombok; repositories

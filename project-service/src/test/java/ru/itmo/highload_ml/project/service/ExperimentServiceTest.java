@@ -90,7 +90,6 @@ class ExperimentServiceTest {
     void getByIdDoesNotReturnExperimentFromAnotherProject() {
         Project project = project("fraud");
         UUID experimentId = UUID.randomUUID();
-        when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(experimentRepository.findWithTagsByIdAndProject_IdAndActiveTrue(experimentId, project.getId()))
                 .thenReturn(Optional.empty());
 
@@ -104,7 +103,6 @@ class ExperimentServiceTest {
         Experiment experiment = new Experiment(project, "old", null);
         UUID experimentId = UUID.randomUUID();
         ReflectionTestUtils.setField(experiment, "id", experimentId);
-        when(projectRepository.findById(project.getId())).thenReturn(Optional.of(project));
         when(experimentRepository.findByIdAndProject_IdAndActiveTrue(experimentId, project.getId()))
                 .thenReturn(Optional.of(experiment));
 
@@ -122,7 +120,6 @@ class ExperimentServiceTest {
         UUID experimentId = UUID.randomUUID();
         UUID tagId = UUID.randomUUID();
         ReflectionTestUtils.setField(experiment, "id", experimentId);
-        when(projectRepository.findById(project.getId())).thenReturn(Optional.of(project));
         when(experimentRepository.findByIdAndProject_IdAndActiveTrue(experimentId, project.getId()))
                 .thenReturn(Optional.of(experiment));
         when(tagRepository.findById(tagId)).thenReturn(Optional.empty());
@@ -137,7 +134,6 @@ class ExperimentServiceTest {
         Project project = project("history");
         UUID id = UUID.randomUUID();
         Experiment experiment = new Experiment(project, "baseline", null);
-        when(projectRepository.findById(project.getId())).thenReturn(Optional.of(project));
         when(experimentRepository.findByIdAndProject_IdAndActiveTrue(id, project.getId()))
                 .thenReturn(Optional.of(experiment));
 

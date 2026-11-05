@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""Developer 1 stack smoke test; uses only the Python standard library."""
-import json
-import os
-import time
+"""Project/auth smoke through the public gateway."""
+from smoke_client import request, scenario, login
 import uuid
-from urllib.request import Request, urlopen, build_opener, ProxyHandler, install_opener
-from urllib.error import HTTPError, URLError
 
 # Local smoke probes must not use the workstation HTTP proxy.
 install_opener(build_opener(ProxyHandler({})))
@@ -61,9 +57,8 @@ assert profile["id"] == user["id"] and "passwordHash" not in profile and "passwo
 project, _ = request(GATEWAY, "/api/v1/projects", "POST",
                      {"name": "smoke-" + suffix}, 201)
 path = "/api/v1/projects/" + project["id"] + "/experiments"
-experiment, headers = request(GATEWAY, path, "POST", {"name": "baseline"}, 201)
-assert headers["Location"].startswith(GATEWAY + path + "/"), headers["Location"]
-rows, headers = request(GATEWAY, path + "?size=100")
+request(path, "POST", {"name": "forbidden"}, 403, reviewer)
+rows, headers = request(path + "?size=100", token=reviewer)
 assert len(rows) == 1 and headers["X-Total-Count"] == "1"
 request(GATEWAY, path + "/" + experiment["id"], "DELETE", expected=204)
 request(GATEWAY, path + "/" + experiment["id"], expected=404)

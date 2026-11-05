@@ -35,9 +35,8 @@ class InternalProjectServiceTest {
         UUID id = UUID.randomUUID();
         assertThatThrownBy(() -> service.experiment(id)).isInstanceOf(ExperimentNotFoundException.class);
         assertThatThrownBy(() -> service.membership(id, id)).isInstanceOf(NotProjectMemberException.class);
-        verify(projectAccess).requireExists(id);
     }
-    @Test void returnsMembershipOnlyAfterCheckingProject() {
+    @Test void returnsMembershipDetails() {
         var project = project("members");
         var user = user("alice");
         var member = membership(project, user, ProjectRole.OWNER);
@@ -49,11 +48,9 @@ class InternalProjectServiceTest {
         assertThat(response.projectId()).isEqualTo(project.getId());
         assertThat(response.userId()).isEqualTo(user.getId());
         assertThat(response.role()).isEqualTo(ProjectRole.OWNER);
-        verify(projectAccess).requireExists(project.getId());
     }
-    @Test void checksProjectBeforeReturningId() {
+    @Test void returnsProjectIdAfterMethodAuthorization() {
         UUID id = UUID.randomUUID();
         assertThat(service.project(id).id()).isEqualTo(id);
-        verify(projectAccess).requireExists(id);
     }
 }
