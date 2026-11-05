@@ -36,7 +36,7 @@ services:
     environment:
       CONFIG_REPO: file:/config/
     volumes:
-      - ./config:/config:ro
+      - ./config-repo:/config:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
       interval: 5s

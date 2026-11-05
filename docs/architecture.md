@@ -11,9 +11,9 @@
 - Config Server использует native filesystem, а клиенты обязательный configserver import:
   недоступный Config Server останавливает запуск вместо скрытого использования неверной БД.
   [Native backend](https://docs.spring.io/spring-cloud-config/reference/server/environment-repository/file-system-backend.html).
-  Переменные DB_PASSWORD разрешаются в окружении клиента. Секреты не хранятся в config/.
+  Переменные DB_PASSWORD разрешаются в окружении клиента. Секреты не хранятся в config-repo/.
 - Eureka и Config Server стартуют независимо, чтобы избежать циклической зависимости.
-  В конфигурации клиентов локально только имя и адрес Config Server; прочие настройки в config/.
+  В конфигурации клиентов локально только имя и адрес Config Server; прочие настройки в config-repo/.
 - Gateway использует `lb://` и явные маршруты. Автоматическая публикация всех путей Eureka выключена.
   [Пространство настроек Gateway 5](https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/configuration.html)
   — `spring.cloud.gateway.server.webflux`.
@@ -32,7 +32,7 @@ reverse proxy требуется определить его доверенну�
 
 ## Проверка конфигурации после изменения
 
-1. Изменить, например, `app.pagination.max-page-size` в `config/project-service.yml`.
+1. Изменить, например, `app.pagination.max-page-size` в `config-repo/project-service/application-dev.yml`.
 2. Проверить `curl http://localhost:8888/project-service/default`.
 3. Перезапустить `docker compose restart project-service`.
 4. Выполнить список с size выше нового предела через Gateway.

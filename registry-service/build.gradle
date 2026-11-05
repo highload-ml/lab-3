@@ -29,5 +29,5 @@ check.dependsOn jacocoTestCoverageVerification
 
 // Tests consume the production dependency policy without a Config Server or working-directory assumptions.
 processTestResources {
-    from(rootProject.file('config/application.yml')) { rename { 'dependency-policy.yml' } }
+    from(rootProject.file('config-repo/application-dev.yml')) { rename { 'dependency-policy.yml' } }
 }
