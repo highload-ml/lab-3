@@ -13,6 +13,7 @@ management:
         include: health,info
   endpoint:
     health:
+      show-details: never
       probes:
         enabled: true
 server:
@@ -48,5 +49,7 @@ resilience4j:
         waitDurationInOpenState: ${CB_OPEN_DURATION:10s}
         permittedNumberOfCallsInHalfOpenState: ${CB_HALF_OPEN_CALLS:2}
         ignoreExceptions:
+          - feign.FeignException$Unauthorized
+          - feign.FeignException$Forbidden
           - feign.FeignException$NotFound
           - feign.FeignException$UnprocessableEntity
