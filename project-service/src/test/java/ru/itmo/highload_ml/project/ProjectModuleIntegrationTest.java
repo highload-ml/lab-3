@@ -9,6 +9,7 @@ import ru.itmo.highload_ml.BaseIntegrationTest;
  * Integration tests share one database; all tables related by foreign keys must be listed
  * in one TRUNCATE statement because PostgreSQL checks foreign keys even when child tables are empty.
  */
+@org.springframework.security.test.context.support.WithMockUser(username = "00000000-0000-0000-0000-000000000001", roles = "SUPERVISOR")
 public abstract class ProjectModuleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

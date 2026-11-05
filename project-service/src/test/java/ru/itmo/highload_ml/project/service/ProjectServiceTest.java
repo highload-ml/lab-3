@@ -47,6 +47,7 @@ import static ru.itmo.highload_ml.project.TestEntities.user;
 
 @ExtendWith(MockitoExtension.class)
 class ProjectServiceTest {
+    @Mock private ru.itmo.highload_ml.shared.security.CurrentUser currentUser;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -69,6 +70,7 @@ class ProjectServiceTest {
     @Test
     void createSavesProjectWithOwner() {
         User owner = user("alice");
+        when(currentUser.id()).thenReturn(owner.getId());
         when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
         when(projectRepository.existsByName("fraud")).thenReturn(false);
         when(projectRepository.saveAndFlush(any(Project.class))).thenAnswer(invocation -> {
@@ -77,7 +79,7 @@ class ProjectServiceTest {
             return saved;
         });
 
-        ProjectResponse response = projectService.create(new CreateProjectRequest("fraud", "desc", owner.getId()));
+        ProjectResponse response = projectService.create(new CreateProjectRequest("fraud", "desc"));
 
         assertThat(response.name()).isEqualTo("fraud");
         assertThat(response.description()).isEqualTo("desc");
@@ -91,10 +93,11 @@ class ProjectServiceTest {
     @Test
     void createRejectsTakenName() {
         User owner = user("alice");
+        when(currentUser.id()).thenReturn(owner.getId());
         when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
         when(projectRepository.existsByName("fraud")).thenReturn(true);
 
-        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null, owner.getId())))
+        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null)))
                 .isInstanceOf(ProjectNameAlreadyTakenException.class);
         verify(projectRepository, never()).saveAndFlush(any());
         verify(membershipRepository, never()).saveAndFlush(any());
@@ -103,11 +106,12 @@ class ProjectServiceTest {
     @Test
     void createTranslatesConcurrentUniqueViolationToConflict() {
         User owner = user("alice");
+        when(currentUser.id()).thenReturn(owner.getId());
         when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
         when(projectRepository.existsByName("fraud")).thenReturn(false);
         when(projectRepository.saveAndFlush(any(Project.class))).thenThrow(new DataIntegrityViolationException("uk"));
 
-        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null, owner.getId())))
+        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null)))
                 .isInstanceOf(ProjectNameAlreadyTakenException.class);
         verify(membershipRepository, never()).saveAndFlush(any());
     }
@@ -115,9 +119,10 @@ class ProjectServiceTest {
     @Test
     void createRejectsUnknownOwnerBeforeSavingProject() {
         UUID ownerId = UUID.randomUUID();
+        when(currentUser.id()).thenReturn(ownerId);
         when(userRepository.findById(ownerId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null, ownerId)))
+        assertThatThrownBy(() -> projectService.create(new CreateProjectRequest("fraud", null)))
                 .isInstanceOf(UserNotFoundException.class);
         verify(projectRepository, never()).saveAndFlush(any());
     }
@@ -140,6 +145,7 @@ class ProjectServiceTest {
 
     @Test
     void findAllMapsPage() {
+        when(currentUser.supervisor()).thenReturn(true);
         Pageable pageable = PageRequest.of(0, 5);
         when(projectRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(project("a")), pageable, 6));
 
@@ -147,6 +153,18 @@ class ProjectServiceTest {
 
         assertThat(page.getTotalElements()).isEqualTo(6);
         assertThat(page.getContent()).extracting(ProjectResponse::name).containsExactly("a");
+    }
+
+    @Test
+    void findAllPassesCurrentUserToDatabaseVisibilityQuery() {
+        UUID userId = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(0, 5);
+        when(currentUser.id()).thenReturn(userId);
+        when(projectRepository.findVisible(userId, pageable)).thenReturn(new PageImpl<>(List.of(project("visible")), pageable, 1));
+        var result = projectService.findAll(pageable);
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent()).extracting(ProjectResponse::name).containsExactly("visible");
+        verify(projectRepository, never()).findAll(pageable);
     }
 
     @Test

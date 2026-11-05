@@ -121,6 +121,17 @@ public class ApiExceptionHandler {
         return handleUnexpectedException(exception, request);
     }
 
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> authentication(Exception exception, HttpServletRequest request) {
+        return ResponseEntity.status(401).header("WWW-Authenticate", "Bearer")
+                .body(createProblem(HttpStatus.UNAUTHORIZED, "Unauthorized", "Invalid credentials", request));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> forbidden(Exception exception, HttpServletRequest request) {
+        return ResponseEntity.status(403).body(createProblem(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", request));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpectedException(
             Exception exception,

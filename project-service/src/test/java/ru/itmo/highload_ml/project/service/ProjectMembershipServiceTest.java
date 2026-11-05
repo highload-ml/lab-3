@@ -191,7 +191,7 @@ class ProjectMembershipServiceTest {
 
     @Test
     void changeRoleThrowsWhenProjectMissing() {
-        when(projectRepository.existsById(project.getId())).thenReturn(false);
+        when(projectRepository.lockById(project.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> membershipService.changeRole(
                 project.getId(), alice.getId(), new UpdateMemberRoleRequest(ProjectRole.EDITOR)))
@@ -219,6 +219,7 @@ class ProjectMembershipServiceTest {
 
     @Test
     void removeMemberThrowsWhenNotMember() {
+        when(projectRepository.lockById(project.getId())).thenReturn(Optional.of(project));
         when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findWithUserById(any())).thenReturn(Optional.empty());
 
@@ -227,6 +228,7 @@ class ProjectMembershipServiceTest {
     }
 
     private ProjectMembership givenProjectWithMember(ProjectRole role) {
+        when(projectRepository.lockById(project.getId())).thenReturn(Optional.of(project));
         ProjectMembership membership = membership(project, alice, role);
         when(projectRepository.existsById(project.getId())).thenReturn(true);
         when(membershipRepository.findWithUserById(membership.getId())).thenReturn(Optional.of(membership));

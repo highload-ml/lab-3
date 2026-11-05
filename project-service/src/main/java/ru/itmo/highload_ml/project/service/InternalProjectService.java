@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.itmo.highload_ml.project.api.internal.InternalProjectController.ExperimentDetails;
@@ -22,21 +23,30 @@ public class InternalProjectService {
     private final ExperimentRepository experiments;
     private final ProjectMembershipRepository memberships;
 
+    @PreAuthorize("@projectAccessService.allowed(#projectId, 'READ')")
     public ProjectDetails project(UUID projectId) {
         projectAccess.requireExists(projectId);
         return new ProjectDetails(projectId);
     }
 
+    @PreAuthorize("isAuthenticated()")
     public ExperimentDetails experiment(UUID experimentId) {
         var experiment = experiments.findById(experimentId)
                 .orElseThrow(() -> new ExperimentNotFoundException(experimentId));
+        projectAccess.require(experiment.getProjectId(), ProjectAccessService.Permission.READ);
         return new ExperimentDetails(experiment.getId(), experiment.getProjectId(), experiment.isActive());
     }
 
+    @PreAuthorize("@projectAccessService.membershipAllowed(#projectId, #userId)")
     public MembershipDetails membership(UUID projectId, UUID userId) {
         projectAccess.requireExists(projectId);
         var membership = memberships.findById(new ProjectMembershipId(projectId, userId))
                 .orElseThrow(() -> new NotProjectMemberException(projectId, userId));
         return new MembershipDetails(projectId, userId, membership.getRole());
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    public void checkAccess(UUID projectId, ProjectAccessService.Permission permission) {
+        projectAccess.require(projectId, permission);
     }
 }

@@ -1,6 +1,7 @@
 package ru.itmo.highload_ml.project.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ public class TagService {
     private final TagRepository tagRepository;
 
     @Transactional
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ML_ENGINEER')")
     public TagResponse create(CreateTagRequest request) {
         if (tagRepository.existsByName(request.name())) {
             throw new TagNameAlreadyTakenException(request.name());
@@ -29,10 +31,12 @@ public class TagService {
         return toResponse(tagRepository.saveAndFlush(new Tag(request.name())));
     }
 
+    @PreAuthorize("isAuthenticated()")
     public TagResponse getById(UUID tagId) {
         return toResponse(tagRepository.findById(tagId).orElseThrow(() -> new TagNotFoundException(tagId)));
     }
 
+    @PreAuthorize("isAuthenticated()")
     public Page<TagResponse> findAll(Pageable pageable) {
         return tagRepository.findAll(pageable).map(TagService::toResponse);
     }

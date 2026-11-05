@@ -97,12 +97,12 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     }
 
     @Test
-    void createWithoutOwnerIdReturns400() throws Exception {
+    void createWithoutOwnerIdUsesPrincipal() throws Exception {
+        createOwner();
         mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON)
                         .content(projectJson("fraud", null)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.validationErrors.ownerId").exists());
-        assertThat(projectRepository.count()).isZero();
+                .andExpect(status().isCreated());
+        assertThat(projectRepository.count()).isEqualTo(1);
     }
 
     @Test
@@ -188,7 +188,12 @@ class ProjectControllerIntegrationTest extends ProjectModuleIntegrationTest {
     }
 
     private User createOwner() {
-        return userRepository.save(new User("owner-" + UUID.randomUUID(), "hash", UserRole.ML_ENGINEER));
+        User owner = userRepository.save(new User("owner-" + UUID.randomUUID(), "hash", UserRole.ML_ENGINEER));
+        var authentication = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(owner.getId().toString(), "unused",
+                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPERVISOR")));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+        org.springframework.security.test.context.TestSecurityContextHolder.setAuthentication(authentication);
+        return owner;
     }
 
     private static String createProjectJson(String name, String description, UUID ownerId) {

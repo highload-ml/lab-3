@@ -33,6 +33,13 @@ public class InternalProjectController {
         return service.membership(projectId, userId);
     }
 
+    @GetMapping("/projects/{projectId}/access")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void access(@PathVariable UUID projectId,
+            @org.springframework.web.bind.annotation.RequestParam ru.itmo.highload_ml.project.service.ProjectAccessService.Permission permission) {
+        service.checkAccess(projectId, permission);
+    }
+
     public record ProjectDetails(UUID id) { }
     public record ExperimentDetails(UUID id, UUID projectId, boolean active) { }
     public record MembershipDetails(UUID projectId, UUID userId, ProjectRole role) { }
