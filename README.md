@@ -1,6 +1,6 @@
 # Highload ML — ЛР3
 
-Реализованы части разработчиков 1 и 2: аутентификация, права проектов, tracking и registry.
+Реализованы аутентификация, права проектов, tracking и registry.
 Все три бизнес-сервиса самостоятельно проверяют JWT RS256; Gateway сохраняет исходный Bearer.
 Полный контракт: [docs/security.md](docs/security.md).
 Техническая проверка JWT, Actor и общая WebFlux-защита находятся в модуле `security-common`.
